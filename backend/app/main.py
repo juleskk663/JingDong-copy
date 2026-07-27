@@ -2,24 +2,24 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
 
 from app.config import settings
-from app.database import Base, engine, SessionLocal
+from app.database import Base, engine, SessionLocal, ensure_schema
 from app.seed import seed_if_empty
-from app.routers import health, auth, products, cart, orders, refunds, users
-
+from app.routers import health, auth, products, cart, orders, refunds, users, addresses
+from app.templates.reset_password import RESET_PASSWORD_HTML
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_schema()
     db = SessionLocal()
     try:
         seed_if_empty(db)
     finally:
         db.close()
     yield
-
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 
@@ -58,8 +58,15 @@ app.include_router(cart.router, prefix=settings.api_prefix)
 app.include_router(orders.router, prefix=settings.api_prefix)
 app.include_router(refunds.router, prefix=settings.api_prefix)
 app.include_router(users.router, prefix=settings.api_prefix)
+app.include_router(addresses.router, prefix=settings.api_prefix)
 
 
 @app.get("/")
 def root():
     return {"message": settings.app_name, "docs": "/docs"}
+
+
+@app.get("/reset-password", response_class=HTMLResponse)
+def reset_password_page():
+    """邮箱中的重置密码网页（前端表单页）。"""
+    return HTMLResponse(content=RESET_PASSWORD_HTML)

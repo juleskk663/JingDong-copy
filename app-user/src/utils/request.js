@@ -56,6 +56,9 @@ export function request(options = {}) {
           if (body) {
             if (typeof body.detail === 'object' && body.detail?.message) msg = body.detail.message
             else if (typeof body.detail === 'string') msg = body.detail
+            else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+              msg = body.detail[0].msg.replace(/^Value error,\s*/i, '')
+            }
             else if (body.message) msg = body.message
           }
           uni.showToast({ title: String(msg), icon: 'none' })
@@ -80,7 +83,14 @@ export function request(options = {}) {
 export const api = {
   login: (data) => request({ url: '/auth/login', method: 'POST', data }),
   register: (data) => request({ url: '/auth/register', method: 'POST', data }),
+  forgotPassword: (data) => request({ url: '/auth/forgot-password', method: 'POST', data }),
   me: () => request({ url: '/users/me' }),
+  updateMe: (data) => request({ url: '/users/me', method: 'PATCH', data }),
+  myStats: () => request({ url: '/users/me/stats' }),
+  addressList: () => request({ url: '/addresses' }),
+  addressCreate: (data) => request({ url: '/addresses', method: 'POST', data }),
+  addressUpdate: (id, data) => request({ url: `/addresses/${id}`, method: 'PATCH', data }),
+  addressDelete: (id) => request({ url: `/addresses/${id}`, method: 'DELETE' }),
   categories: () => request({ url: '/categories' }),
   products: (params = {}) =>
     request({

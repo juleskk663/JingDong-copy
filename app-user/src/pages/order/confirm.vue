@@ -1,13 +1,26 @@
 <template>
   <view class="page">
-    <view class="card">
-      <text class="label">收货地址</text>
-      <input v-model="address" class="input" placeholder="请输入地址" />
+    <view class="card addr" @tap="pickAddress">
+      <view v-if="selected" class="addr-body">
+        <view class="name-row">
+          <text class="name">{{ selected.receiver_name }}</text>
+          <text class="phone">{{ selected.phone }}</text>
+          <text v-if="selected.is_default" class="tag">默认</text>
+        </view>
+        <text class="addr-text">{{ selected.region }}{{ selected.detail }}</text>
+      </view>
+      <view v-else class="addr-empty">
+        <text class="empty-title">选择收货地址</text>
+        <text class="empty-sub">点击添加或选用已有地址</text>
+      </view>
+      <text class="arrow">›</text>
     </view>
+
     <view class="card" v-for="(item, idx) in preview" :key="idx">
       <text class="title">{{ item.title }}</text>
       <text class="meta">x{{ item.quantity }} · ¥{{ item.price }}</text>
     </view>
+
     <view class="footer">
       <text class="total">应付 ¥{{ total }}</text>
       <view class="btn" @tap="submit">提交订单</view>
@@ -17,19 +30,41 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api, getToken } from '../../utils/request.js'
 
-const address = ref('默认地址')
 const cartIds = ref([])
 const buyNow = ref(null)
 const preview = ref([])
+const addresses = ref([])
+const selected = ref(null)
+const addressText = computed(() => {
+  if (!selected.value) return ''
+  const a = selected.value
+  return `${a.receiver_name} ${a.phone} ${a.region}${a.detail}`
+})
 
 const total = computed(() =>
   preview.value
     .reduce((s, i) => s + Number(i.price) * Number(i.quantity), 0)
     .toFixed(2)
 )
+
+async function loadAddresses() {
+  try {
+    const res = await api.addressList()
+    addresses.value = res.data || []
+    if (!selected.value) {
+      selected.value =
+        addresses.value.find((a) => a.is_default) || addresses.value[0] || null
+    } else {
+      const latest = addresses.value.find((a) => a.id === selected.value.id)
+      selected.value = latest || selected.value
+    }
+  } catch (e) {
+    addresses.value = []
+  }
+}
 
 onLoad(async (query) => {
   if (!getToken()) {
@@ -59,8 +94,35 @@ onLoad(async (query) => {
   }
 })
 
+onShow(loadAddresses)
+
+function pickAddress() {
+  if (!addresses.value.length) {
+    uni.navigateTo({ url: '/pages/address/edit' })
+    return
+  }
+  const items = addresses.value.map(
+    (a) => `${a.receiver_name} ${a.phone} ${a.region}${a.detail}`
+  )
+  items.push('+ 新增地址')
+  uni.showActionSheet({
+    itemList: items,
+    success: (res) => {
+      if (res.tapIndex === items.length - 1) {
+        uni.navigateTo({ url: '/pages/address/edit' })
+        return
+      }
+      selected.value = addresses.value[res.tapIndex]
+    },
+  })
+}
+
 async function submit() {
-  const payload = { address: address.value }
+  if (!selected.value) {
+    uni.showToast({ title: '请先添加收货地址', icon: 'none' })
+    return
+  }
+  const payload = { address: addressText.value }
   if (cartIds.value.length) payload.cart_ids = cartIds.value
   else if (buyNow.value) payload.items = [buyNow.value]
   const res = await api.orderCreate(payload)
@@ -84,15 +146,59 @@ async function submit() {
   padding: 24rpx;
   margin-bottom: 16rpx;
 }
-.label {
+.addr {
+  display: flex;
+  align-items: center;
+}
+.addr-body {
+  flex: 1;
+  min-width: 0;
+}
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+.name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
+}
+.phone {
+  font-size: 26rpx;
+  color: #666;
+}
+.tag {
+  font-size: 20rpx;
+  color: #e1251b;
+  border: 1rpx solid #e1251b;
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+}
+.addr-text {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: #666;
+  line-height: 1.5;
+}
+.addr-empty .empty-title {
+  display: block;
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 600;
+}
+.addr-empty .empty-sub {
+  display: block;
+  margin-top: 8rpx;
   font-size: 24rpx;
   color: #999;
 }
-.input {
-  margin-top: 12rpx;
-  background: #f5f5f5;
-  padding: 16rpx;
-  border-radius: 8rpx;
+.arrow {
+  color: #ccc;
+  font-size: 36rpx;
+  margin-left: 12rpx;
 }
 .title {
   font-size: 28rpx;

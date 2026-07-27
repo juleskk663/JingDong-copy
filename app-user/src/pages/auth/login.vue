@@ -1,39 +1,129 @@
 <template>
   <view class="page">
     <view class="card">
-      <text class="title">用户登录</text>
-      <input v-model="username" class="input" placeholder="用户名 user01" />
-      <input v-model="password" class="input" password placeholder="密码 123456" />
-      <view class="btn" @tap="onLogin">登录</view>
-      <view class="btn ghost" @tap="onRegister">注册并登录</view>
+      <text class="title">账号登录</text>
+      <text class="subtitle">请输入账号和密码</text>
+
+      <view class="field">
+        <text class="label">账号</text>
+        <input
+          v-model="username"
+          class="input"
+          type="text"
+          maxlength="50"
+          placeholder="请输入用户名"
+          placeholder-class="ph"
+        />
+      </view>
+
+      <view class="field">
+        <text class="label">密码</text>
+        <view class="pwd-wrap">
+          <input
+            v-model="password"
+            class="input pwd-input"
+            :password="!showPwd"
+            maxlength="50"
+            placeholder="请输入密码"
+            placeholder-class="ph"
+          />
+          <view class="pwd-toggle" @tap="showPwd = !showPwd">
+            <!-- 睁眼 / 闭眼 -->
+            <view v-if="showPwd" class="eye open">
+              <view class="eye-outer" />
+              <view class="eye-pupil" />
+            </view>
+            <view v-else class="eye closed">
+              <view class="eye-outer" />
+              <view class="eye-slash" />
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="remember" @tap="remember = !remember">
+        <view class="checkbox" :class="{ checked: remember }">
+          <text v-if="remember" class="check">✓</text>
+        </view>
+        <text class="remember-text">记住密码</text>
+        <text class="forgot" @tap.stop="goForgot">忘记密码？</text>
+      </view>
+
+      <view class="btn" :class="{ disabled: loading }" @tap="onLogin">
+        {{ loading ? '登录中...' : '登录' }}
+      </view>
+
+      <view class="footer">
+        <text class="footer-text">还没有账号？</text>
+        <text class="link" @tap="goRegister">立即注册</text>
+      </view>
+
       <text class="hint">演示账号：user01 / 123456</text>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { api, setAuth } from '../../utils/request.js'
 
-const username = ref('user01')
-const password = ref('123456')
+const REMEMBER_KEY = 'login_remember'
 
-async function onLogin() {
-  const res = await api.login({ username: username.value, password: password.value })
-  setAuth(res.data.access_token, res.data.user)
-  uni.showToast({ title: '登录成功', icon: 'success' })
-  setTimeout(() => uni.reLaunch({ url: '/pages/index/index' }), 400)
+const username = ref('')
+const password = ref('')
+const showPwd = ref(false)
+const remember = ref(false)
+const loading = ref(false)
+
+onMounted(() => {
+  const saved = uni.getStorageSync(REMEMBER_KEY)
+  if (saved && saved.username) {
+    username.value = saved.username
+    password.value = saved.password || ''
+    remember.value = true
+  }
+})
+
+function saveRemember(u, p) {
+  if (remember.value) {
+    uni.setStorageSync(REMEMBER_KEY, { username: u, password: p })
+  } else {
+    uni.removeStorageSync(REMEMBER_KEY)
+  }
 }
 
-async function onRegister() {
-  const res = await api.register({
-    username: username.value,
-    password: password.value,
-    nickname: username.value,
-  })
-  setAuth(res.data.access_token, res.data.user)
-  uni.showToast({ title: '注册成功', icon: 'success' })
-  setTimeout(() => uni.reLaunch({ url: '/pages/index/index' }), 400)
+function goRegister() {
+  uni.navigateTo({ url: '/pages/auth/register' })
+}
+
+function goForgot() {
+  uni.navigateTo({ url: '/pages/auth/forgot' })
+}
+
+async function onLogin() {
+  const u = username.value.trim()
+  const p = password.value
+  if (!u) {
+    uni.showToast({ title: '请输入账号', icon: 'none' })
+    return
+  }
+  if (!p) {
+    uni.showToast({ title: '请输入密码', icon: 'none' })
+    return
+  }
+  if (loading.value) return
+  loading.value = true
+  try {
+    const res = await api.login({ username: u, password: p })
+    saveRemember(u, p)
+    setAuth(res.data.access_token, res.data.user)
+    uni.showToast({ title: '登录成功', icon: 'success' })
+    setTimeout(() => uni.reLaunch({ url: '/pages/index/index' }), 400)
+  } catch (e) {
+    // toast 已在 request 中处理
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -42,43 +132,172 @@ async function onRegister() {
   min-height: 100vh;
   background: #f5f5f5;
   padding: 80rpx 40rpx;
+  box-sizing: border-box;
 }
 .card {
   background: #fff;
   border-radius: 16rpx;
-  padding: 40rpx;
+  padding: 48rpx 40rpx;
 }
 .title {
-  font-size: 36rpx;
+  font-size: 40rpx;
   font-weight: 700;
-  margin-bottom: 32rpx;
+  color: #222;
   display: block;
 }
+.subtitle {
+  font-size: 26rpx;
+  color: #999;
+  margin-top: 12rpx;
+  margin-bottom: 40rpx;
+  display: block;
+}
+.field {
+  margin-bottom: 28rpx;
+}
+.label {
+  display: block;
+  font-size: 26rpx;
+  color: #666;
+  margin-bottom: 12rpx;
+}
 .input {
-  background: #f5f5f5;
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  background: #f7f7f7;
+  border: 1rpx solid #e8e8e8;
   border-radius: 12rpx;
-  padding: 20rpx;
-  margin-bottom: 20rpx;
-  font-size: 28rpx;
+  padding: 0 24rpx;
+  font-size: 30rpx;
+  color: #222;
+  box-sizing: border-box;
+}
+.pwd-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pwd-input {
+  padding-right: 88rpx;
+}
+.pwd-toggle {
+  position: absolute;
+  right: 8rpx;
+  top: 0;
+  width: 72rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.eye {
+  position: relative;
+  width: 40rpx;
+  height: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.eye-outer {
+  width: 36rpx;
+  height: 22rpx;
+  border: 3rpx solid #999;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.eye-pupil {
+  position: absolute;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #666;
+}
+.eye.closed .eye-outer {
+  border-color: #bbb;
+}
+.eye-slash {
+  position: absolute;
+  width: 40rpx;
+  height: 3rpx;
+  background: #999;
+  transform: rotate(-35deg);
+  border-radius: 2rpx;
+}
+.ph {
+  color: #bbb;
+}
+.remember {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8rpx;
+  padding: 4rpx 0;
+}
+.checkbox {
+  width: 36rpx;
+  height: 36rpx;
+  border: 2rpx solid #ccc;
+  border-radius: 6rpx;
+  margin-right: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.checkbox.checked {
+  background: #e1251b;
+  border-color: #e1251b;
+}
+.check {
+  color: #fff;
+  font-size: 22rpx;
+  line-height: 1;
+}
+.remember-text {
+  font-size: 26rpx;
+  color: #666;
+  flex: 1;
+}
+.forgot {
+  font-size: 26rpx;
+  color: #e1251b;
+  margin-left: auto;
 }
 .btn {
   background: #e1251b;
   color: #fff;
   text-align: center;
-  padding: 22rpx;
-  border-radius: 40rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 44rpx;
   margin-top: 16rpx;
-  font-size: 28rpx;
+  font-size: 30rpx;
+  font-weight: 600;
 }
-.btn.ghost {
-  background: #fff;
+.btn.disabled {
+  opacity: 0.6;
+}
+.footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 36rpx;
+}
+.footer-text {
+  font-size: 26rpx;
+  color: #999;
+}
+.link {
+  font-size: 26rpx;
   color: #e1251b;
-  border: 1rpx solid #e1251b;
+  margin-left: 8rpx;
 }
 .hint {
   display: block;
-  margin-top: 24rpx;
-  color: #999;
-  font-size: 24rpx;
+  margin-top: 28rpx;
+  text-align: center;
+  color: #bbb;
+  font-size: 22rpx;
 }
 </style>
