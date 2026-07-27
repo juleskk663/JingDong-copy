@@ -1,0 +1,103 @@
+// H5 默认 localhost；小程序/APP 请改为局域网 IP
+const BASE_URL = 'http://127.0.0.1:8000/api/v1'
+
+export function getToken() {
+  return uni.getStorageSync('token') || ''
+}
+
+export function setAuth(token, user) {
+  uni.setStorageSync('token', token || '')
+  if (user) uni.setStorageSync('user', user)
+}
+
+export function clearAuth() {
+  uni.removeStorageSync('token')
+  uni.removeStorageSync('user')
+}
+
+export function getUser() {
+  return uni.getStorageSync('user') || null
+}
+
+export function request(options = {}) {
+  const token = getToken()
+  const header = {
+    'Content-Type': 'application/json',
+    ...(options.header || {}),
+  }
+  if (token) header.Authorization = `Bearer ${token}`
+
+  let data = options.data
+  if (data && typeof data === 'object') {
+    data = Object.fromEntries(
+      Object.entries(data).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    )
+  }
+
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${BASE_URL}${options.url}`,
+      method: options.method || 'GET',
+      data,
+      header,
+      success: (res) => {
+        const body = res.data
+        if (res.statusCode === 401 || (body && body.code === 401)) {
+          clearAuth()
+          uni.showToast({ title: '请先登录', icon: 'none' })
+          setTimeout(() => {
+            uni.navigateTo({ url: '/pages/auth/login' })
+          }, 400)
+          reject(body || { message: '未登录' })
+          return
+        }
+        if (res.statusCode >= 400) {
+          let msg = '请求失败'
+          if (body) {
+            if (typeof body.detail === 'object' && body.detail?.message) msg = body.detail.message
+            else if (typeof body.detail === 'string') msg = body.detail
+            else if (body.message) msg = body.message
+          }
+          uni.showToast({ title: String(msg), icon: 'none' })
+          reject(body || { message: msg })
+          return
+        }
+        if (body && body.code !== 0) {
+          uni.showToast({ title: body.message || '请求失败', icon: 'none' })
+          reject(body)
+          return
+        }
+        resolve(body)
+      },
+      fail: (err) => {
+        uni.showToast({ title: '网络错误', icon: 'none' })
+        reject(err)
+      },
+    })
+  })
+}
+
+export const api = {
+  login: (data) => request({ url: '/auth/login', method: 'POST', data }),
+  register: (data) => request({ url: '/auth/register', method: 'POST', data }),
+  me: () => request({ url: '/users/me' }),
+  categories: () => request({ url: '/categories' }),
+  products: (params = {}) =>
+    request({
+      url: '/products',
+      data: params,
+    }),
+  productDetail: (id) => request({ url: `/products/${id}` }),
+  cartList: () => request({ url: '/cart' }),
+  cartAdd: (data) => request({ url: '/cart', method: 'POST', data }),
+  cartUpdate: (id, data) => request({ url: `/cart/${id}`, method: 'PATCH', data }),
+  cartDelete: (id) => request({ url: `/cart/${id}`, method: 'DELETE' }),
+  orderCreate: (data) => request({ url: '/orders', method: 'POST', data }),
+  orderList: (params = {}) => request({ url: '/orders', data: params }),
+  orderDetail: (id) => request({ url: `/orders/${id}` }),
+  orderPay: (id) => request({ url: `/orders/${id}/pay`, method: 'POST' }),
+  orderConfirm: (id) => request({ url: `/orders/${id}/confirm`, method: 'POST' }),
+  refundCreate: (data) => request({ url: '/refunds', method: 'POST', data }),
+  refundList: () => request({ url: '/refunds' }),
+  refundUrge: (id) => request({ url: `/refunds/${id}/urge`, method: 'POST' }),
+}
