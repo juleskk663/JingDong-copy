@@ -1,19 +1,83 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional
+import re
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def _validate_password_strength(v: str) -> str:
+    if len(v) < 6:
+        raise ValueError("密码至少 6 位")
+    has_upper = bool(re.search(r"[A-Z]", v))
+    has_lower = bool(re.search(r"[a-z]", v))
+    if not (has_upper and has_lower):
+        raise ValueError("密码需同时包含大小写字母")
+    kinds = 0
+    if re.search(r"[0-9]", v):
+        kinds += 1
+    if re.search(r"[A-Za-z]", v):
+        kinds += 1
+    if re.search(r"[!@#$%^&*()_+\-=\[\]{};':\"\\|,.<>/?`~]", v):
+        kinds += 1
+    if kinds < 2:
+        raise ValueError("密码需包含数字、英文字母、简单符号中至少两种")
+    return v
 
 
 class RegisterIn(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=6, max_length=50)
     nickname: str = ""
+    email: str = Field(min_length=5, max_length=100)
+    gender: str = Field(default="secret")  # male/female/secret
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("邮箱格式不正确")
+        return v
+
+    @field_validator("gender")
+    @classmethod
+    def validate_gender(cls, v: str) -> str:
+        if v not in ("male", "female", "secret"):
+            raise ValueError("性别取值无效")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_password_strength(v)
 
 class LoginIn(BaseModel):
     username: str
     password: str
+
+
+class ForgotPasswordIn(BaseModel):
+    username: str = Field(min_length=1, max_length=50)
+    email: str = Field(min_length=5, max_length=100)
+
+    @field_validator("email")
+    @classmethod
+    def validate_forgot_email(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("邮箱格式不正确")
+        return v
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    password: str = Field(min_length=6, max_length=50)
+
+    @field_validator("password")
+    @classmethod
+    def validate_reset_password(cls, v: str) -> str:
+        return _validate_password_strength(v)
 
 
 class UserOut(BaseModel):
@@ -21,15 +85,58 @@ class UserOut(BaseModel):
     username: str
     nickname: str
     role: str
+    avatar: str = ""
+    gender: str = "secret"
+    birthday: str = ""
+    email: str = ""
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
+
+
+class UserUpdateIn(BaseModel):
+    nickname: Optional[str] = Field(default=None, max_length=50)
+    avatar: Optional[str] = Field(default=None, max_length=200)
+    gender: Optional[str] = None  # male/female/secret
+    birthday: Optional[str] = None  # YYYY-MM-DD
+    email: Optional[str] = Field(default=None, max_length=100)
+
+
+class UserStatsOut(BaseModel):
+    month_amount: Decimal
+    year_amount: Decimal
+    joined_days: int
+    order_count: int
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class AddressIn(BaseModel):
+    receiver_name: str = Field(min_length=1, max_length=50)
+    phone: str = Field(min_length=6, max_length=20)
+    region: str = Field(default="", max_length=120)
+    detail: str = Field(default="", max_length=200)
+    tag: str = Field(default="", max_length=20)
+    is_default: bool = False
+
+
+class AddressOut(BaseModel):
+    id: int
+    receiver_name: str
+    phone: str
+    region: str
+    detail: str
+    tag: str
+    is_default: bool
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
 
 
 class CategoryOut(BaseModel):

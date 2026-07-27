@@ -23,9 +23,14 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     nickname: Mapped[str] = mapped_column(String(50), default="")
     role: Mapped[str] = mapped_column(String(20), default="user")
+    avatar: Mapped[str] = mapped_column(String(200), default="")
+    gender: Mapped[str] = mapped_column(String(20), default="secret")  # male/female/secret
+    birthday: Mapped[str] = mapped_column(String(20), default="")  # YYYY-MM-DD
+    email: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     merchant: Mapped["Merchant | None"] = relationship(back_populates="user", uselist=False)
+    addresses: Mapped[list["Address"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class Merchant(Base):
@@ -69,6 +74,22 @@ class Product(Base):
 
     merchant: Mapped["Merchant"] = relationship(back_populates="products")
     category: Mapped["Category"] = relationship(back_populates="products")
+
+
+class Address(Base):
+    __tablename__ = "addresses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    receiver_name: Mapped[str] = mapped_column(String(50))
+    phone: Mapped[str] = mapped_column(String(20))
+    region: Mapped[str] = mapped_column(String(120), default="")  # 省市区
+    detail: Mapped[str] = mapped_column(String(200), default="")  # 详细地址/门牌号
+    tag: Mapped[str] = mapped_column(String(20), default="")  # 家/公司/学校
+    is_default: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="addresses")
 
 
 class CartItem(Base):

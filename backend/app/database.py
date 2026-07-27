@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 from app.config import settings
@@ -18,3 +18,26 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def ensure_schema():
+    """SQLite create_all 不会补已有表的新列，启动时手动补齐。"""
+    if not settings.database_url.startswith("sqlite"):
+        return
+    insp = inspect(engine)
+    if "users" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("users")}
+    alters = []
+    if "avatar" not in cols:
+        alters.append("ALTER TABLE users ADD COLUMN avatar VARCHAR(200) DEFAULT ''")
+    if "gender" not in cols:
+        alters.append("ALTER TABLE users ADD COLUMN gender VARCHAR(20) DEFAULT 'secret'")
+    if "birthday" not in cols:
+        alters.append("ALTER TABLE users ADD COLUMN birthday VARCHAR(20) DEFAULT ''")
+    if "email" not in cols:
+        alters.append("ALTER TABLE users ADD COLUMN email VARCHAR(100) DEFAULT ''")
+    if alters:
+        with engine.begin() as conn:
+            for sql in alters:
+                conn.execute(text(sql))
