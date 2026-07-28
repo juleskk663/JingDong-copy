@@ -8,22 +8,39 @@
 
     <template v-else>
       <view v-if="!items.length" class="empty">购物车空空如也</view>
-      <view v-for="item in items" :key="item.id" class="card">
-        <view class="img placeholder"></view>
+      <view
+        v-for="item in items"
+        :key="item.id"
+        class="card"
+        :class="{ invalid: !item.available }"
+      >
+        <view class="img placeholder">
+          <view v-if="!item.available" class="invalid-mask">失效</view>
+        </view>
         <view class="info">
-          <text class="title">{{ item.title }}</text>
-          <text class="price">¥{{ item.price }}</text>
+          <view class="title-row">
+            <text class="title">{{ item.title }}</text>
+            <text v-if="!item.available" class="badge">已下架</text>
+          </view>
+          <text v-if="item.available" class="price">¥{{ item.price }}</text>
+          <text v-else class="price muted">商品已失效，无法购买</text>
           <view class="ops">
-            <text class="qty-btn" @tap="changeQty(item, -1)">-</text>
-            <text class="qty">{{ item.quantity }}</text>
-            <text class="qty-btn" @tap="changeQty(item, 1)">+</text>
+            <template v-if="item.available">
+              <text class="qty-btn" @tap="changeQty(item, -1)">-</text>
+              <text class="qty">{{ item.quantity }}</text>
+              <text class="qty-btn" @tap="changeQty(item, 1)">+</text>
+            </template>
+            <text v-else class="qty muted">x{{ item.quantity }}</text>
             <text class="del" @tap="remove(item)">删除</text>
           </view>
         </view>
       </view>
       <view class="footer" v-if="items.length">
-        <text class="total">合计 ¥{{ total }}</text>
-        <view class="btn" @tap="checkout">去结算</view>
+        <view class="total-wrap">
+          <text class="total">合计 ¥{{ total }}</text>
+          <text v-if="invalidCount" class="hint">{{ invalidCount }} 件失效商品未计入</text>
+        </view>
+        <view class="btn" :class="{ disabled: !validItems.length }" @tap="checkout">去结算</view>
       </view>
     </template>
     <TabBar current="cart" />
@@ -39,8 +56,11 @@ import { api, getToken } from '../../utils/request.js'
 const items = ref([])
 const loggedIn = ref(false)
 
+const validItems = computed(() => items.value.filter((i) => i.available !== false))
+const invalidCount = computed(() => items.value.length - validItems.value.length)
+
 const total = computed(() =>
-  items.value
+  validItems.value
     .reduce((sum, i) => sum + Number(i.price) * Number(i.quantity), 0)
     .toFixed(2)
 )
@@ -53,7 +73,10 @@ async function load() {
   }
   try {
     const res = await api.cartList()
-    items.value = res.data || []
+    items.value = (res.data || []).map((i) => ({
+      ...i,
+      available: i.available !== false && i.status !== 'off_sale' && i.status !== 'deleted',
+    }))
   } catch (e) {
     items.value = []
   }
@@ -64,10 +87,15 @@ function goLogin() {
 }
 
 async function changeQty(item, delta) {
+  if (!item.available) return
   const q = item.quantity + delta
   if (q < 1) return
-  await api.cartUpdate(item.id, { quantity: q })
-  item.quantity = q
+  try {
+    await api.cartUpdate(item.id, { quantity: q })
+    item.quantity = q
+  } catch (e) {
+    load()
+  }
 }
 
 async function remove(item) {
@@ -76,7 +104,11 @@ async function remove(item) {
 }
 
 function checkout() {
-  const ids = items.value.map((i) => i.id).join(',')
+  if (!validItems.value.length) {
+    uni.showToast({ title: '没有可结算的商品', icon: 'none' })
+    return
+  }
+  const ids = validItems.value.map((i) => i.id).join(',')
   uni.navigateTo({ url: `/pages/order/confirm?cart_ids=${ids}` })
 }
 
@@ -126,26 +158,62 @@ onShow(load)
   padding: 20rpx;
   margin-bottom: 16rpx;
 }
+.card.invalid {
+  opacity: 0.72;
+}
 .img {
+  position: relative;
   width: 140rpx;
   height: 140rpx;
   border-radius: 8rpx;
+  overflow: hidden;
 }
 .placeholder {
   background: #ececec;
 }
+.invalid-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .info {
   flex: 1;
+  min-width: 0;
+}
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
 }
 .title {
+  flex: 1;
   font-size: 26rpx;
   color: #333;
+}
+.badge {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  color: #999;
+  border: 1rpx solid #ccc;
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+  line-height: 1.4;
 }
 .price {
   display: block;
   color: #e1251b;
   font-weight: 700;
   margin: 8rpx 0;
+}
+.price.muted {
+  color: #999;
+  font-weight: 400;
+  font-size: 24rpx;
 }
 .ops {
   display: flex;
@@ -159,6 +227,10 @@ onShow(load)
   line-height: 48rpx;
   background: #f5f5f5;
   border-radius: 8rpx;
+}
+.qty.muted {
+  color: #999;
+  font-size: 24rpx;
 }
 .del {
   margin-left: auto;
@@ -177,16 +249,28 @@ onShow(load)
   padding: 16rpx 24rpx;
   border-top: 1rpx solid #eee;
 }
+.total-wrap {
+  display: flex;
+  flex-direction: column;
+}
 .total {
   color: #e1251b;
   font-size: 32rpx;
   font-weight: 700;
+}
+.hint {
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 4rpx;
 }
 .btn {
   background: #e1251b;
   color: #fff;
   padding: 16rpx 40rpx;
   border-radius: 32rpx;
+}
+.btn.disabled {
+  opacity: 0.45;
 }
 .empty {
   text-align: center;

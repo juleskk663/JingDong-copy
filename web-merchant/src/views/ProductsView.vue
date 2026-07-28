@@ -1,0 +1,197 @@
+<template>
+  <div>
+    <el-card shadow="never">
+      <div class="toolbar">
+        <el-input v-model="query.keyword" placeholder="按商品标题搜索" clearable style="width: 220px"
+          @keyup.enter="load(1)" />
+        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">
+          <el-option label="在售" value="on_sale" />
+          <el-option label="已下架" value="off_sale" />
+        </el-select>
+        <el-button type="primary" @click="load(1)">查询</el-button>
+        <el-button type="success" :icon="Plus" @click="openEdit()">新建商品</el-button>
+      </div>
+
+      <el-table v-loading="loading" :data="rows" border stripe>
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="title" label="商品标题" min-width="220" show-overflow-tooltip />
+        <el-table-column label="价格" width="110">
+          <template #default="{ row }">
+            <span class="price">¥{{ row.price }}</span>
+            <del v-if="row.original_price" class="orig">¥{{ row.original_price }}</del>
+          </template>
+        </el-table-column>
+        <el-table-column prop="stock" label="库存" width="90">
+          <template #default="{ row }">
+            <span :class="{ 'low-stock': row.stock < 10 }">{{ row.stock }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sold" label="已售" width="90" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'on_sale' ? 'success' : 'info'">
+              {{ row.status === 'on_sale' ? '在售' : '已下架' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.status === 'on_sale'" size="small" type="warning"
+              @click="toggleStatus(row, 'off_sale')">下架</el-button>
+            <el-button v-else size="small" type="success"
+              @click="toggleStatus(row, 'on_sale')">上架</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-pagination class="pager" layout="total, prev, pager, next" :total="total"
+        :page-size="query.page_size" :current-page="query.page" @current-change="load" />
+    </el-card>
+
+    <el-dialog v-model="dialogVisible" :title="editing ? '编辑商品' : '新建商品'" width="560px">
+      <el-form ref="editRef" :model="editForm" :rules="editRules" label-width="90px">
+        <el-form-item label="标题" prop="title">
+          <el-input v-model="editForm.title" maxlength="200" show-word-limit />
+        </el-form-item>
+        <el-form-item label="分类" prop="category_id">
+          <el-select v-model="editForm.category_id" style="width: 100%">
+            <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="editForm.desc" type="textarea" :rows="2" maxlength="500" />
+        </el-form-item>
+        <el-form-item label="价格" prop="price">
+          <el-input-number v-model="editForm.price" :min="0.01" :precision="2" />
+        </el-form-item>
+        <el-form-item label="原价">
+          <el-input-number v-model="editForm.original_price" :min="0" :precision="2" />
+        </el-form-item>
+        <el-form-item label="库存" prop="stock">
+          <el-input-number v-model="editForm.stock" :min="0" :precision="0" />
+        </el-form-item>
+        <el-form-item label="封面图">
+          <el-input v-model="editForm.cover_url" placeholder="图片 URL（可空，用占位图）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
+import { api } from '../api'
+
+const loading = ref(false)
+const saving = ref(false)
+const rows = ref([])
+const total = ref(0)
+const categories = ref([])
+const query = reactive({ keyword: '', status: '', page: 1, page_size: 10 })
+
+const dialogVisible = ref(false)
+const editing = ref(null)
+const editRef = ref()
+const editForm = reactive({
+  title: '', category_id: null, desc: '', price: 1, original_price: null, stock: 0, cover_url: '',
+})
+const editRules = {
+  title: [{ required: true, message: '请输入商品标题', trigger: 'blur' }],
+  category_id: [{ required: true, message: '请选择分类', trigger: 'change' }],
+  price: [{ required: true, message: '请输入价格', trigger: 'blur' }],
+  stock: [{ required: true, message: '请输入库存', trigger: 'blur' }],
+}
+
+async function load(page) {
+  if (page) query.page = page
+  loading.value = true
+  try {
+    const resp = await api.products({
+      keyword: query.keyword || undefined,
+      status: query.status || undefined,
+      page: query.page,
+      page_size: query.page_size,
+    })
+    rows.value = resp.data.items
+    total.value = resp.data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function openEdit(row) {
+  editing.value = row || null
+  if (row) {
+    Object.assign(editForm, {
+      title: row.title, category_id: row.category_id, desc: row.desc,
+      price: Number(row.price), original_price: row.original_price ? Number(row.original_price) : null,
+      stock: row.stock, cover_url: row.cover_url,
+    })
+  } else {
+    Object.assign(editForm, {
+      title: '', category_id: categories.value[0]?.id ?? null, desc: '',
+      price: 1, original_price: null, stock: 0, cover_url: '',
+    })
+  }
+  dialogVisible.value = true
+}
+
+async function save() {
+  await editRef.value.validate()
+  saving.value = true
+  try {
+    const body = {
+      title: editForm.title, category_id: editForm.category_id, desc: editForm.desc,
+      price: editForm.price.toFixed(2),
+      original_price: editForm.original_price ? editForm.original_price.toFixed(2) : null,
+      stock: editForm.stock, cover_url: editForm.cover_url,
+    }
+    if (editing.value) {
+      await api.updateProduct(editing.value.id, body)
+      ElMessage.success('商品已更新')
+    } else {
+      await api.createProduct(body)
+      ElMessage.success('商品已创建并上架')
+    }
+    dialogVisible.value = false
+    load()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggleStatus(row, status) {
+  const action = status === 'on_sale' ? '上架' : '下架'
+  await ElMessageBox.confirm(
+    status === 'off_sale'
+      ? `下架后「${row.title}」将不在用户端展示，确定下架吗？`
+      : `确定重新上架「${row.title}」吗？`,
+    `${action}确认`,
+    { type: 'warning' }
+  )
+  await api.updateProduct(row.id, { status })
+  ElMessage.success(`已${action}`)
+  load()
+}
+
+onMounted(async () => {
+  const resp = await api.categories()
+  categories.value = resp.data
+  load(1)
+})
+</script>
+
+<style scoped>
+.toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
+.price { color: #f56c6c; font-weight: 600; margin-right: 6px; }
+.orig { color: #909399; font-size: 12px; }
+.low-stock { color: #e6a23c; font-weight: 600; }
+.pager { margin-top: 16px; justify-content: flex-end; }
+</style>

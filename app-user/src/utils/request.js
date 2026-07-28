@@ -118,4 +118,6 @@ export const api = {
   refundCreate: (data) => request({ url: '/refunds', method: 'POST', data }),
   refundList: () => request({ url: '/refunds' }),
   refundUrge: (id) => request({ url: `/refunds/${id}/urge`, method: 'POST' }),
+  refundReturn: (id, data) => request({ url: `/refunds/${id}/return`, method: 'POST', data }),
+  refundArbitrate: (id) => request({ url: `/refunds/${id}/arbitrate`, method: 'POST' }),
 }

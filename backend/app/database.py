@@ -51,3 +51,19 @@ def ensure_schema():
                         "ALTER TABLE product_reviews ADD COLUMN is_anonymous INTEGER DEFAULT 0"
                     )
                 )
+
+    if "refunds" in tables:
+        rcols = {c["name"] for c in insp.get_columns("refunds")}
+        alters = []
+        if "reject_reason" not in rcols:
+            alters.append("ALTER TABLE refunds ADD COLUMN reject_reason TEXT DEFAULT ''")
+        if "return_tracking" not in rcols:
+            alters.append(
+                "ALTER TABLE refunds ADD COLUMN return_tracking VARCHAR(100) DEFAULT ''"
+            )
+        if "urged_at" not in rcols:
+            alters.append("ALTER TABLE refunds ADD COLUMN urged_at DATETIME")
+        if alters:
+            with engine.begin() as conn:
+                for sql in alters:
+                    conn.execute(text(sql))

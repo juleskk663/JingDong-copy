@@ -95,7 +95,9 @@
 | order_id | INTEGER FK | |
 | user_id | INTEGER FK | |
 | status | VARCHAR(30) | pending / approved / rejected / returning / completed / arbitrating |
-| reason | TEXT | |
+| reason | TEXT | 用户申请理由 |
+| reject_reason | TEXT | 商家拒绝理由（拒绝时必填，展示给用户） |
+| return_tracking | VARCHAR(100) | 用户寄回物流单号 |
 | created_at | DATETIME | |
 | urged_at | DATETIME | 催办时间，可空 |
 
@@ -108,6 +110,7 @@ pending_pay →(pay)→ pending_ship →(ship)→ pending_receive →(confirm)�
 ## 退款状态机
 
 ```
-pending → approved → returning → completed
-pending → rejected → arbitrating → ...
+pending →(商家 approve)→ approved →(用户 return)→ returning →(商家 confirm-return)→ completed
+pending →(商家 reject)→ rejected →(用户 arbitrate)→ arbitrating →(客服裁决, C 待做)
+pending 超 48h 未审 → 自动 approved（惰性判定）
 ```

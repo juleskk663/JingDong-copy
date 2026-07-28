@@ -79,7 +79,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api } from '../../utils/request.js'
 
 const shop = ref(null)
@@ -95,17 +95,22 @@ const shopLetter = computed(() => {
 })
 
 async function load(id) {
+  if (!id) return
   merchantId = id
-  const [mRes, pRes] = await Promise.all([
-    api.merchantDetail(id),
-    api.merchantProducts(id, { page: 1, page_size: 50 }),
-  ])
-  shop.value = mRes.data
-  hot.value = pRes.data.hot || []
-  news.value = pRes.data.new || []
-  items.value = pRes.data.items || []
-  total.value = pRes.data.total || 0
-  uni.setNavigationBarTitle({ title: mRes.data.shop_name || '店铺' })
+  try {
+    const [mRes, pRes] = await Promise.all([
+      api.merchantDetail(id),
+      api.merchantProducts(id, { page: 1, page_size: 50 }),
+    ])
+    shop.value = mRes.data
+    hot.value = pRes.data.hot || []
+    news.value = pRes.data.new || []
+    items.value = pRes.data.items || []
+    total.value = pRes.data.total || 0
+    uni.setNavigationBarTitle({ title: mRes.data.shop_name || '店铺' })
+  } catch (e) {
+    // toast handled in request
+  }
 }
 
 function goProduct(id) {
@@ -114,6 +119,10 @@ function goProduct(id) {
 
 onLoad((q) => {
   load(Number(q.id))
+})
+
+onShow(() => {
+  if (merchantId) load(merchantId)
 })
 </script>
 

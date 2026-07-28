@@ -2,8 +2,10 @@
   <view class="page" v-if="order">
     <view class="card">
       <text class="status">{{ statusText(order.status) }}</text>
+      <text class="tip">{{ statusTip(order.status) }}</text>
       <text class="meta">订单号 #{{ order.id }}</text>
       <text class="meta">地址：{{ order.address }}</text>
+      <text v-if="order.paid_at" class="meta">支付时间：{{ formatTime(order.paid_at) }}</text>
     </view>
     <view class="card" v-for="it in order.items" :key="it.id">
       <view class="item-row">
@@ -23,7 +25,7 @@
       <text class="amount">合计 ¥{{ order.total_amount }}</text>
     </view>
     <view class="actions">
-      <view v-if="order.status === 'pending_pay'" class="btn" @tap="pay">模拟支付</view>
+      <view v-if="order.status === 'pending_pay'" class="btn" @tap="pay">去支付</view>
       <view v-if="order.status === 'pending_receive'" class="btn" @tap="confirm">确认收货</view>
       <view
         v-if="['pending_receive', 'completed', 'pending_ship'].includes(order.status)"
@@ -50,10 +52,27 @@ const map = {
   cancelled: '已取消',
 }
 
+const tips = {
+  pending_pay: '请尽快完成支付',
+  pending_ship: '已支付，等待商家发货',
+  pending_receive: '商家已发货，确认无误后可确认收货',
+  completed: '交易完成',
+  cancelled: '订单已取消',
+}
+
 const reviewable = ['pending_receive', 'completed']
 
 function statusText(s) {
   return map[s] || s
+}
+
+function statusTip(s) {
+  return tips[s] || ''
+}
+
+function formatTime(v) {
+  if (!v) return ''
+  return String(v).replace('T', ' ').slice(0, 19)
 }
 
 function canReviewItem(it) {
@@ -66,15 +85,23 @@ async function load() {
 }
 
 async function pay() {
-  await api.orderPay(orderId)
-  uni.showToast({ title: '支付成功', icon: 'success' })
-  load()
+  try {
+    await api.orderPay(orderId)
+    uni.showToast({ title: '支付成功，等待商家发货', icon: 'none' })
+    load()
+  } catch (e) {
+    // handled
+  }
 }
 
 async function confirm() {
-  await api.orderConfirm(orderId)
-  uni.showToast({ title: '已确认收货', icon: 'success' })
-  load()
+  try {
+    await api.orderConfirm(orderId)
+    uni.showToast({ title: '已确认收货', icon: 'success' })
+    load()
+  } catch (e) {
+    // handled
+  }
 }
 
 function goRefund() {
@@ -113,6 +140,12 @@ onShow(() => {
   font-weight: 700;
   color: #e1251b;
   display: block;
+}
+.tip {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #999;
 }
 .meta {
   display: block;

@@ -77,8 +77,12 @@ onLoad(async (query) => {
       .map((x) => Number(x))
       .filter(Boolean)
     const res = await api.cartList()
-    preview.value = (res.data || []).filter((i) => cartIds.value.includes(i.id))
-  } else if (query.product_id) {
+    preview.value = (res.data || []).filter(
+      (i) => cartIds.value.includes(i.id) && i.available !== false && i.status !== 'off_sale'
+    )
+    if (!preview.value.length) {
+      uni.showToast({ title: '所选商品已失效', icon: 'none' })
+    }  } else if (query.product_id) {
     const res = await api.productDetail(Number(query.product_id))
     buyNow.value = {
       product_id: res.data.id,

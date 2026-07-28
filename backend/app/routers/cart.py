@@ -11,14 +11,22 @@ router = APIRouter(prefix="/cart", tags=["购物车"])
 
 def serialize_cart_item(item: CartItem) -> dict:
     p = item.product
+    if not p:
+        status = "deleted"
+        available = False
+    else:
+        status = p.status or "off_sale"
+        available = status == "on_sale"
     return CartItemOut(
         id=item.id,
         product_id=item.product_id,
         quantity=item.quantity,
-        title=p.title if p else "",
+        title=p.title if p else "商品已失效",
         price=p.price if p else 0,
         stock=p.stock if p else 0,
         cover_url=p.cover_url if p else "",
+        status=status,
+        available=available,
     ).model_dump(mode="json")
 
 
@@ -72,9 +80,18 @@ def update_cart(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    item = db.get(CartItem, item_id)
-    if not item or item.user_id != user.id:
+    item = (
+        db.query(CartItem)
+        .options(joinedload(CartItem.product))
+        .filter(CartItem.id == item_id, CartItem.user_id == user.id)
+        .first()
+    )
+    if not item:
         raise HTTPException(status_code=404, detail=fail(404, "购物车项不存在"))
+    if not item.product or item.product.status != "on_sale":
+        raise HTTPException(status_code=400, detail=fail(400, "商品已失效，无法修改数量"))
+    if body.quantity < 1:
+        raise HTTPException(status_code=400, detail=fail(400, "数量无效"))
     item.quantity = body.quantity
     db.commit()
     item = (

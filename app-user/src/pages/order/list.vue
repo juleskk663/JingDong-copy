@@ -31,6 +31,7 @@ import { api, getToken } from '../../utils/request.js'
 const tabs = [
   { label: '全部', value: '' },
   { label: '待付款', value: 'pending_pay' },
+  { label: '待发货', value: 'pending_ship' },
   { label: '待收货', value: 'pending_receive' },
   { label: '已完成', value: 'completed' },
   { label: '未评价', value: 'unreviewed' },

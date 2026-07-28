@@ -2,32 +2,42 @@
 
 ## 项目概览
 
-三工程电商系统，详见 `初步计划.md`。
+四工程电商系统，详见 `初步计划.md`。
 
 | 工程 | 技术栈 | 职责 |
 | --- | --- | --- |
-| `backend/` | FastAPI + SQLAlchemy + SQLite | 统一 API，JWT 三角色认证 |
+| `backend/` | FastAPI + SQLAlchemy + SQLite | 统一 API，JWT 角色认证 |
 | `app-user/` | uni-app (Vue3) + uni-ui | 用户端 H5 / 小程序 / APP |
-| `web-admin/` | Vue3 + Element Plus | 商家 + 管理员合并后台 |
+| `web-merchant/` | Vue3 + Element Plus | 商家后台（B） |
+| `web-admin/` | Vue3 + Element Plus | 管理员后台（C，待建） |
 
 ## 角色与权限
 
-- **用户**：浏览、下单、退款申请
-- **商家**：商品管理、发货、退款审核
-- **普通客服 < 业务管理员 < 技术管理员**：逐级递增的管理权限
+- **用户 (user)**：浏览、下单、退款申请/催办/寄回/申请介入
+- **商家 (merchant)**：商品管理、发货、退款审核
+- **普通客服 (cs) < 业务管理员 (biz_admin) < 技术管理员 (tech_admin)**：逐级递增的管理权限
+- 后端鉴权：`deps.require_role("merchant", ...)` 依赖工厂，接口级角色校验（403）
 
 ## API 约定
 
 - 基础路径：`/api/v1`
 - 认证：`Authorization: Bearer <token>`
-- 响应格式：`{ "code": 0, "data": {}, "message": "ok" }`
+- 响应格式：`{ "code": 0, "data": {}, "message": "ok" }`（业务错误也是同构，HTTP 状态码同步）
 - 详细规范见 `docs/api-convention.md`
 
 ## 订单状态机
 
 ```
-待付款 → 待发货 → 待收货 → 已完成
-退款：用户申请 → 商家审核 → 寄回/仲裁 → 退款完成
+pending_pay →(pay)→ pending_ship →(商家 ship)→ pending_receive →(confirm)→ completed
+```
+
+## 退款状态机
+
+```
+pending →(商家 approve)→ approved →(用户 return)→ returning →(商家 confirm-return)→ completed
+pending →(商家 reject, 理由必填)→ rejected →(用户 arbitrate)→ arbitrating →(客服裁决, C 待做)
+pending 超 48h 未审 → 自动 approved（services.apply_refund_auto_approve，查询时惰性判定）
+催办：pending 时可 urge，商家端列表催办优先
 ```
 
 ## 开发优先级
