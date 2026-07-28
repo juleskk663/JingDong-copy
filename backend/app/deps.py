@@ -42,3 +42,17 @@ def get_current_user_optional(
     if not payload or "sub" not in payload:
         return None
     return db.get(User, int(payload["sub"]))
+
+
+def require_role(*roles: str):
+    """按角色鉴权的依赖工厂：require_role("merchant") / require_role("cs", "biz_admin", "tech_admin").
+
+    角色枚举：user | merchant | cs | biz_admin | tech_admin
+    """
+
+    def dep(user: User = Depends(get_current_user)) -> User:
+        if user.role not in roles:
+            raise HTTPException(status_code=403, detail=fail(403, "无权限访问该资源"))
+        return user
+
+    return dep

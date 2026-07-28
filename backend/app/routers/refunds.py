@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import ok, fail, get_current_user
 from app.models import User, Order, Refund
-from app.schemas import RefundCreateIn, RefundOut
+from app.schemas import RefundCreateIn, RefundOut, RefundReturnIn
+from app.services import apply_refund_auto_approve
 
 router = APIRouter(prefix="/refunds", tags=["退款"])
 
@@ -17,6 +18,8 @@ def serialize_refund(r: Refund) -> dict:
         order_id=r.order_id,
         status=r.status,
         reason=r.reason or "",
+        reject_reason=r.reject_reason or "",
+        return_tracking=r.return_tracking or "",
         created_at=r.created_at,
         urged_at=r.urged_at,
     ).model_dump(mode="json")
@@ -62,6 +65,7 @@ def list_refunds(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    apply_refund_auto_approve(db)  # 惰性触发超时自动通过
     q = db.query(Refund).filter(Refund.user_id == user.id)
     total = q.count()
     rows = (
@@ -95,3 +99,41 @@ def urge_refund(
     db.commit()
     db.refresh(refund)
     return ok(serialize_refund(refund))
+
+
+@router.post("/{refund_id}/return")
+def return_refund(
+    refund_id: int,
+    body: RefundReturnIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """用户寄回商品：approved → returning，填写物流单号。"""
+    refund = db.query(Refund).filter(Refund.id == refund_id, Refund.user_id == user.id).first()
+    if not refund:
+        raise HTTPException(status_code=404, detail=fail(404, "退款单不存在"))
+    if refund.status != "approved":
+        raise HTTPException(status_code=400, detail=fail(400, "当前状态不可寄回"))
+    refund.status = "returning"
+    refund.return_tracking = body.tracking
+    db.commit()
+    db.refresh(refund)
+    return ok(serialize_refund(refund), message="已寄回，等待商家确认收货")
+
+
+@router.post("/{refund_id}/arbitrate")
+def arbitrate_refund(
+    refund_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """用户申请客服介入：rejected → arbitrating，等待平台客服裁决（C 角色）。"""
+    refund = db.query(Refund).filter(Refund.id == refund_id, Refund.user_id == user.id).first()
+    if not refund:
+        raise HTTPException(status_code=404, detail=fail(404, "退款单不存在"))
+    if refund.status != "rejected":
+        raise HTTPException(status_code=400, detail=fail(400, "仅被拒绝的退款可申请客服介入"))
+    refund.status = "arbitrating"
+    db.commit()
+    db.refresh(refund)
+    return ok(serialize_refund(refund), message="已申请客服介入，请等待平台处理")
