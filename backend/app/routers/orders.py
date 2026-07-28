@@ -166,11 +166,9 @@ def pay_order(
         raise HTTPException(status_code=404, detail=fail(404, "订单不存在"))
     if order.status != "pending_pay":
         raise HTTPException(status_code=400, detail=fail(400, "订单状态不可支付"))
+    # 严格状态机：支付后进入待发货，由商家在商家后台发货后进入待收货
     order.status = "pending_ship"
     order.paid_at = datetime.utcnow()
-    # Demo：支付后直接进入待收货，方便用户端演示确认收货/退款
-    order.status = "pending_receive"
-    order.shipped_at = datetime.utcnow()
     db.commit()
     order = (
         db.query(Order)
