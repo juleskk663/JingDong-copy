@@ -25,19 +25,29 @@ def ensure_schema():
     if not settings.database_url.startswith("sqlite"):
         return
     insp = inspect(engine)
-    if "users" not in insp.get_table_names():
-        return
-    cols = {c["name"] for c in insp.get_columns("users")}
-    alters = []
-    if "avatar" not in cols:
-        alters.append("ALTER TABLE users ADD COLUMN avatar VARCHAR(200) DEFAULT ''")
-    if "gender" not in cols:
-        alters.append("ALTER TABLE users ADD COLUMN gender VARCHAR(20) DEFAULT 'secret'")
-    if "birthday" not in cols:
-        alters.append("ALTER TABLE users ADD COLUMN birthday VARCHAR(20) DEFAULT ''")
-    if "email" not in cols:
-        alters.append("ALTER TABLE users ADD COLUMN email VARCHAR(100) DEFAULT ''")
-    if alters:
-        with engine.begin() as conn:
-            for sql in alters:
-                conn.execute(text(sql))
+    tables = insp.get_table_names()
+    if "users" in tables:
+        cols = {c["name"] for c in insp.get_columns("users")}
+        alters = []
+        if "avatar" not in cols:
+            alters.append("ALTER TABLE users ADD COLUMN avatar VARCHAR(200) DEFAULT ''")
+        if "gender" not in cols:
+            alters.append("ALTER TABLE users ADD COLUMN gender VARCHAR(20) DEFAULT 'secret'")
+        if "birthday" not in cols:
+            alters.append("ALTER TABLE users ADD COLUMN birthday VARCHAR(20) DEFAULT ''")
+        if "email" not in cols:
+            alters.append("ALTER TABLE users ADD COLUMN email VARCHAR(100) DEFAULT ''")
+        if alters:
+            with engine.begin() as conn:
+                for sql in alters:
+                    conn.execute(text(sql))
+
+    if "product_reviews" in tables:
+        rcols = {c["name"] for c in insp.get_columns("product_reviews")}
+        if "is_anonymous" not in rcols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "ALTER TABLE product_reviews ADD COLUMN is_anonymous INTEGER DEFAULT 0"
+                    )
+                )

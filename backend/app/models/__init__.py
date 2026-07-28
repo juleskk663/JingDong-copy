@@ -146,3 +146,32 @@ class Refund(Base):
     urged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     order: Mapped["Order"] = relationship(back_populates="refunds")
+
+
+class ProductReview(Base):
+    """商品评价：好/中/差评 + 物流/售后/咨询/整体打分。"""
+
+    __tablename__ = "product_reviews"
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", name="uq_review_user_product"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"), index=True)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    # good / mid / bad
+    level: Mapped[str] = mapped_column(String(10), default="good")
+    content: Mapped[str] = mapped_column(String(500), default="")
+    # 1~10 分
+    score_overall: Mapped[int] = mapped_column(Integer, default=10)
+    score_logistics: Mapped[int] = mapped_column(Integer, default=10)
+    score_aftersale: Mapped[int] = mapped_column(Integer, default=10)
+    score_consult: Mapped[int] = mapped_column(Integer, default=10)
+    is_anonymous: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship()
+    product: Mapped["Product"] = relationship()
+

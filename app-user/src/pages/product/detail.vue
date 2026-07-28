@@ -18,17 +18,73 @@
           <text v-if="product.original_price" class="origin">¥{{ product.original_price }}</text>
           <text class="title">{{ product.title }}</text>
           <text class="desc">{{ product.desc || '暂无更多内容' }}</text>
-          <text class="shop">店铺：{{ product.shop_name || '暂无更多内容' }}</text>
+          <view class="shop-row" @tap="goShop">
+            <text class="shop">店铺：{{ product.shop_name || '暂无更多内容' }}</text>
+            <text class="shop-link">进店 ›</text>
+          </view>
         </view>
 
         <view class="card">
-          <text class="block-title">商品介绍</text>
-          <view class="ph-block">暂无更多内容</view>
-          <view class="ph-block">暂无更多内容</view>
+          <view class="review-head">
+            <text class="block-title">商品评价（{{ reviewCounts.all || 0 }}）</text>
+          </view>
+          <view class="tabs">
+            <text
+              v-for="t in reviewTabs"
+              :key="t.key"
+              class="tab"
+              :class="{ on: reviewLevel === t.key }"
+              @tap="switchLevel(t.key)"
+            >{{ t.label }}({{ reviewCounts[t.key] || 0 }})</text>
+          </view>
+
+          <view v-for="r in visibleReviews" :key="r.id" class="review-item">
+            <view class="review-top">
+              <view
+                v-if="!r.is_anonymous"
+                class="avatar"
+                :style="avatarStyle(r.avatar)"
+              >
+                <text class="avatar-letter">{{ avatarLetter({ nickname: r.nickname }) }}</text>
+              </view>
+              <view v-else class="avatar anon">
+                <text class="avatar-letter">匿</text>
+              </view>
+              <text class="nick">{{ r.is_anonymous ? '匿名用户' : (r.nickname || '用户') }}</text>
+              <text class="level-tag" :class="r.level">{{ levelText(r.level) }}</text>
+            </view>
+            <text class="review-content">{{ r.content || '此用户未填写文字评价' }}</text>
+            <text class="review-scores">
+              整体{{ r.score_overall }} · 物流{{ r.score_logistics }} · 售后{{ r.score_aftersale }} · 咨询{{ r.score_consult }}
+            </text>
+          </view>
+
+          <view
+            v-if="!reviewsExpanded && stackedCount > 0"
+            class="stack-wrap"
+            @tap="reviewsExpanded = true"
+          >
+            <view class="stack-card s3" />
+            <view class="stack-card s2" />
+            <view class="stack-card s1">
+              <text class="stack-text">还有 {{ stackedCount }} 条评价，点击展开</text>
+            </view>
+          </view>
+
+          <view
+            v-if="reviewsExpanded && stackedCount > 0"
+            class="collapse"
+            @tap="reviewsExpanded = false"
+          >收起评价</view>
+
+          <view v-if="!reviews.length" class="ph-block">暂无评价</view>
         </view>
 
         <view class="card">
-          <text class="block-title">店铺其他商品</text>
+          <view class="review-head">
+            <text class="block-title">店铺其他商品</text>
+            <text class="shop-link" @tap="goShop">进店逛逛 ›</text>
+          </view>
           <view
             v-for="p in others"
             :key="p.id"
@@ -46,29 +102,55 @@
       </view>
 
       <view class="bottom">
+        <view class="side" @tap="goShop">
+          <text class="side-t">店铺</text>
+        </view>
         <view class="btn ghost" @tap="addCart">加入购物车</view>
         <view class="btn" @tap="buyNow">立即购买</view>
       </view>
     </template>
-    <view v-else class="empty">商品不存在</view>
+    <view v-else class="empty">
+      <text>商品不存在</text>
+      <view class="empty-btn" @tap="goBack">返回</view>
+    </view>
   </view>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api, getToken } from '../../utils/request.js'
+import { safeBack } from '../../utils/nav.js'
+import { avatarStyle, avatarLetter } from '../../utils/user.js'
 
 const statusBarHeight = ref(20)
 const navHeight = ref(88)
 const product = ref(null)
 const others = ref([])
+const reviews = ref([])
+const reviewCounts = ref({ all: 0, good: 0, mid: 0, bad: 0 })
+const reviewLevel = ref('all')
+const reviewsExpanded = ref(false)
 let productId = 0
 
+const reviewTabs = [
+  { key: 'all', label: '全部' },
+  { key: 'good', label: '好评' },
+  { key: 'mid', label: '中评' },
+  { key: 'bad', label: '差评' },
+]
+
+const visibleReviews = computed(() =>
+  reviewsExpanded.value ? reviews.value : reviews.value.slice(0, 2)
+)
+const stackedCount = computed(() => Math.max(reviews.value.length - 2, 0))
+
+function levelText(l) {
+  return { good: '好评', mid: '中评', bad: '差评' }[l] || l
+}
+
 function goBack() {
-  uni.navigateBack({
-    fail: () => uni.reLaunch({ url: '/pages/index/index' }),
-  })
+  safeBack()
 }
 
 function ensureLogin() {
@@ -77,16 +159,42 @@ function ensureLogin() {
   return false
 }
 
+function goShop() {
+  if (!product.value?.merchant_id) return
+  uni.navigateTo({ url: `/pages/merchant/shop?id=${product.value.merchant_id}` })
+}
+
+async function loadReviews() {
+  const params = { page: 1, page_size: 20 }
+  if (reviewLevel.value !== 'all') params.level = reviewLevel.value
+  const res = await api.productReviews(productId, params)
+  reviews.value = res.data.items || []
+  reviewCounts.value = res.data.counts || reviewCounts.value
+}
+
 async function load(id) {
   productId = id
   const res = await api.productDetail(id)
   product.value = res.data
-  const list = await api.products({ page: 1, page_size: 6 })
-  others.value = (list.data?.items || []).filter((p) => p.id !== id).slice(0, 4)
+  const mid = res.data.merchant_id
+  if (mid) {
+    const list = await api.products({ page: 1, page_size: 6, merchant_id: mid })
+    others.value = (list.data?.items || []).filter((p) => p.id !== id).slice(0, 4)
+  } else {
+    others.value = []
+  }
+  await loadReviews()
+}
+
+function switchLevel(key) {
+  reviewLevel.value = key
+  reviewsExpanded.value = false
+  loadReviews()
 }
 
 function reload(id) {
-  uni.redirectTo({ url: `/pages/product/detail?id=${id}` })
+  // 用 navigateTo 保留当前详情页，返回时可回到上一件商品
+  uni.navigateTo({ url: `/pages/product/detail?id=${id}` })
 }
 
 async function addCart() {
@@ -104,6 +212,12 @@ function buyNow() {
 
 onLoad((q) => {
   load(Number(q.id))
+})
+
+onShow(() => {
+  if (productId) {
+    loadReviews()
+  }
 })
 
 onMounted(() => {
@@ -148,6 +262,8 @@ onMounted(() => {
   text-align: center;
   line-height: 52rpx;
   font-size: 40rpx;
+  position: relative;
+  z-index: 21;
 }
 .nav-title {
   font-size: 30rpx;
@@ -188,18 +304,168 @@ onMounted(() => {
   font-size: 30rpx;
   font-weight: 600;
 }
-.desc,
-.shop {
+.desc {
   display: block;
   margin-top: 8rpx;
   color: #999;
   font-size: 24rpx;
 }
+.shop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #f5f5f5;
+}
+.shop {
+  color: #666;
+  font-size: 26rpx;
+}
+.shop-link {
+  color: #e1251b;
+  font-size: 24rpx;
+}
 .block-title {
   font-size: 28rpx;
   font-weight: 700;
-  margin-bottom: 12rpx;
   display: block;
+}
+.review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+.write-btn {
+  color: #e1251b;
+  font-size: 26rpx;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.tab {
+  font-size: 22rpx;
+  color: #666;
+  background: #f5f5f5;
+  padding: 8rpx 16rpx;
+  border-radius: 20rpx;
+}
+.tab.on {
+  color: #e1251b;
+  background: #fff5f4;
+}
+.review-item {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f5f5f5;
+}
+.review-top {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.avatar.anon {
+  background: #ccc;
+}
+.avatar-letter {
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+.nick {
+  font-size: 26rpx;
+  color: #333;
+  font-weight: 600;
+}
+.stack-wrap {
+  position: relative;
+  height: 100rpx;
+  margin-top: 12rpx;
+  margin-bottom: 8rpx;
+}
+.stack-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 72rpx;
+  border-radius: 12rpx;
+  background: #f7f7f7;
+  border: 1rpx solid #eee;
+}
+.stack-card.s3 {
+  top: 0;
+  transform: scale(0.94);
+  opacity: 0.5;
+}
+.stack-card.s2 {
+  top: 10rpx;
+  transform: scale(0.97);
+  opacity: 0.75;
+}
+.stack-card.s1 {
+  top: 22rpx;
+  background: #fff5f4;
+  border-color: #ffd4d0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stack-text {
+  font-size: 24rpx;
+  color: #e1251b;
+}
+.collapse {
+  text-align: center;
+  color: #999;
+  font-size: 24rpx;
+  padding: 16rpx 0 4rpx;
+}
+.level-tag {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+}
+.level-tag.good {
+  color: #e1251b;
+  background: #fff5f4;
+}
+.level-tag.mid {
+  color: #c45c00;
+  background: #fff8f0;
+}
+.level-tag.bad {
+  color: #666;
+  background: #f0f0f0;
+}
+.review-content {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.5;
+}
+.review-scores {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+.hint {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #bbb;
 }
 .ph-block {
   background: #f8f8f8;
@@ -235,10 +501,20 @@ onMounted(() => {
   right: 0;
   bottom: 0;
   display: flex;
-  gap: 16rpx;
+  gap: 12rpx;
+  align-items: center;
   background: #fff;
-  padding: 16rpx 24rpx;
+  padding: 16rpx 20rpx;
   padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+}
+.side {
+  width: 80rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+.side-t {
+  font-size: 22rpx;
+  color: #666;
 }
 .btn {
   flex: 1;
@@ -255,5 +531,14 @@ onMounted(() => {
   text-align: center;
   padding: 200rpx 0;
   color: #999;
+}
+.empty-btn {
+  display: inline-block;
+  margin-top: 32rpx;
+  padding: 14rpx 40rpx;
+  border-radius: 32rpx;
+  background: #e1251b;
+  color: #fff;
+  font-size: 28rpx;
 }
 </style>

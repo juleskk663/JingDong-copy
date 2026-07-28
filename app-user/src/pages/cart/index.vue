@@ -1,34 +1,43 @@
 <template>
   <view class="page">
-    <view v-if="!items.length" class="empty">购物车空空如也</view>
-    <view v-for="item in items" :key="item.id" class="card">
-      <view class="img placeholder"></view>
-      <view class="info">
-        <text class="title">{{ item.title }}</text>
-        <text class="price">¥{{ item.price }}</text>
-        <view class="ops">
-          <text class="qty-btn" @tap="changeQty(item, -1)">-</text>
-          <text class="qty">{{ item.quantity }}</text>
-          <text class="qty-btn" @tap="changeQty(item, 1)">+</text>
-          <text class="del" @tap="remove(item)">删除</text>
+    <view v-if="!loggedIn" class="guest">
+      <text class="guest-title">登录后查看购物车</text>
+      <text class="guest-sub">同步多端商品，下单更方便</text>
+      <view class="guest-btn" @tap="goLogin">去登录</view>
+    </view>
+
+    <template v-else>
+      <view v-if="!items.length" class="empty">购物车空空如也</view>
+      <view v-for="item in items" :key="item.id" class="card">
+        <view class="img placeholder"></view>
+        <view class="info">
+          <text class="title">{{ item.title }}</text>
+          <text class="price">¥{{ item.price }}</text>
+          <view class="ops">
+            <text class="qty-btn" @tap="changeQty(item, -1)">-</text>
+            <text class="qty">{{ item.quantity }}</text>
+            <text class="qty-btn" @tap="changeQty(item, 1)">+</text>
+            <text class="del" @tap="remove(item)">删除</text>
+          </view>
         </view>
       </view>
-    </view>
-    <view class="footer" v-if="items.length">
-      <text class="total">合计 ¥{{ total }}</text>
-      <view class="btn" @tap="checkout">去结算</view>
-    </view>
+      <view class="footer" v-if="items.length">
+        <text class="total">合计 ¥{{ total }}</text>
+        <view class="btn" @tap="checkout">去结算</view>
+      </view>
+    </template>
     <TabBar current="cart" />
   </view>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '../../components/TabBar.vue'
 import { api, getToken } from '../../utils/request.js'
 
 const items = ref([])
+const loggedIn = ref(false)
 
 const total = computed(() =>
   items.value
@@ -37,12 +46,21 @@ const total = computed(() =>
 )
 
 async function load() {
-  if (!getToken()) {
-    uni.navigateTo({ url: '/pages/auth/login' })
+  loggedIn.value = !!getToken()
+  if (!loggedIn.value) {
+    items.value = []
     return
   }
-  const res = await api.cartList()
-  items.value = res.data || []
+  try {
+    const res = await api.cartList()
+    items.value = res.data || []
+  } catch (e) {
+    items.value = []
+  }
+}
+
+function goLogin() {
+  uni.navigateTo({ url: '/pages/auth/login' })
 }
 
 async function changeQty(item, delta) {
@@ -62,7 +80,6 @@ function checkout() {
   uni.navigateTo({ url: `/pages/order/confirm?cart_ids=${ids}` })
 }
 
-onMounted(load)
 onShow(load)
 </script>
 
@@ -72,6 +89,34 @@ onShow(load)
   background: #f5f5f5;
   padding: 16rpx;
   padding-bottom: 200rpx;
+}
+.guest {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 100rpx 40rpx;
+  text-align: center;
+  margin-top: 40rpx;
+}
+.guest-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #333;
+}
+.guest-sub {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #999;
+}
+.guest-btn {
+  display: inline-block;
+  margin-top: 36rpx;
+  background: #e1251b;
+  color: #fff;
+  padding: 16rpx 56rpx;
+  border-radius: 32rpx;
+  font-size: 28rpx;
 }
 .card {
   display: flex;

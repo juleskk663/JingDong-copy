@@ -39,6 +39,7 @@ def list_products(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     category_id: int | None = None,
+    merchant_id: int | None = None,
     keyword: str | None = None,
     db: Session = Depends(get_db),
 ):
@@ -49,6 +50,8 @@ def list_products(
     )
     if category_id:
         q = q.filter(Product.category_id == category_id)
+    if merchant_id:
+        q = q.filter(Product.merchant_id == merchant_id)
     if keyword:
         q = q.filter(Product.title.contains(keyword))
     total = q.count()

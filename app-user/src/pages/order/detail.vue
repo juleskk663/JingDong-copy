@@ -6,8 +6,18 @@
       <text class="meta">地址：{{ order.address }}</text>
     </view>
     <view class="card" v-for="it in order.items" :key="it.id">
-      <text class="title">{{ it.product_title }}</text>
-      <text class="meta">x{{ it.quantity }} · ¥{{ it.price }}</text>
+      <view class="item-row">
+        <view class="item-body">
+          <text class="title">{{ it.product_title }}</text>
+          <text class="meta">x{{ it.quantity }} · ¥{{ it.price }}</text>
+        </view>
+        <view
+          v-if="canReviewItem(it)"
+          class="review-btn"
+          @tap.stop="goReview(it.product_id)"
+        >写评价</view>
+        <text v-else-if="it.reviewed" class="reviewed">已评价</text>
+      </view>
     </view>
     <view class="card">
       <text class="amount">合计 ¥{{ order.total_amount }}</text>
@@ -26,7 +36,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api } from '../../utils/request.js'
 
 const order = ref(null)
@@ -40,8 +50,14 @@ const map = {
   cancelled: '已取消',
 }
 
+const reviewable = ['pending_receive', 'completed']
+
 function statusText(s) {
   return map[s] || s
+}
+
+function canReviewItem(it) {
+  return order.value && reviewable.includes(order.value.status) && !it.reviewed
 }
 
 async function load() {
@@ -65,9 +81,17 @@ function goRefund() {
   uni.navigateTo({ url: `/pages/refund/apply?order_id=${orderId}` })
 }
 
+function goReview(productId) {
+  uni.navigateTo({ url: `/pages/product/review?id=${productId}` })
+}
+
 onLoad((q) => {
   orderId = Number(q.id)
   load()
+})
+
+onShow(() => {
+  if (orderId) load()
 })
 </script>
 
@@ -96,13 +120,36 @@ onLoad((q) => {
   color: #666;
   font-size: 24rpx;
 }
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.item-body {
+  flex: 1;
+  min-width: 0;
+}
 .title {
   font-size: 28rpx;
+  color: #333;
 }
 .amount {
   font-size: 32rpx;
   color: #e1251b;
   font-weight: 700;
+}
+.review-btn {
+  flex-shrink: 0;
+  border: 1rpx solid #e1251b;
+  color: #e1251b;
+  font-size: 24rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 28rpx;
+}
+.reviewed {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #999;
 }
 .actions {
   position: fixed;

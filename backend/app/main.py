@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, HTMLResponse
 from app.config import settings
 from app.database import Base, engine, SessionLocal, ensure_schema
 from app.seed import seed_if_empty
-from app.routers import health, auth, products, cart, orders, refunds, users, addresses
+from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants
 from app.templates.reset_password import RESET_PASSWORD_HTML
 
 @asynccontextmanager
@@ -59,6 +59,7 @@ app.include_router(orders.router, prefix=settings.api_prefix)
 app.include_router(refunds.router, prefix=settings.api_prefix)
 app.include_router(users.router, prefix=settings.api_prefix)
 app.include_router(addresses.router, prefix=settings.api_prefix)
+app.include_router(merchants.router, prefix=settings.api_prefix)
 
 
 @app.get("/")

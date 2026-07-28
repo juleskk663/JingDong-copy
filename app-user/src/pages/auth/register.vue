@@ -1,5 +1,9 @@
 <template>
   <view class="page">
+    <view class="nav">
+      <view class="nav-back" @tap="goBack">‹</view>
+      <text class="nav-title">注册</text>
+    </view>
     <view class="card">
       <text class="title">注册账号</text>
       <text class="subtitle">创建账号后即可下单购物</text>
@@ -133,6 +137,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { api, setAuth } from '../../utils/request.js'
+import { safeBack } from '../../utils/nav.js'
 
 const genderOptions = [
   { value: 'male', label: '男' },
@@ -185,9 +190,14 @@ function captchaCharStyle(i) {
 
 onMounted(refreshCaptcha)
 
+function goBack() {
+  safeBack()
+}
+
 function goLogin() {
-  uni.navigateBack({
-    fail: () => uni.redirectTo({ url: '/pages/auth/login' }),
+  uni.redirectTo({
+    url: '/pages/auth/login',
+    fail: () => uni.reLaunch({ url: '/pages/auth/login' }),
   })
 }
 
@@ -250,8 +260,29 @@ async function onRegister() {
 .page {
   min-height: 100vh;
   background: #f5f5f5;
-  padding: 60rpx 40rpx 80rpx;
+  padding: 24rpx 40rpx 80rpx;
   box-sizing: border-box;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 12rpx 0 24rpx;
+}
+.nav-back {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #fff;
+  text-align: center;
+  line-height: 52rpx;
+  font-size: 40rpx;
+  color: #333;
+}
+.nav-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
 }
 .card {
   background: #fff;

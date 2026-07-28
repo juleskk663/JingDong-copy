@@ -2,17 +2,43 @@ from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, exists
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.deps import ok, fail, get_current_user
-from app.models import User, Order, OrderItem, Product, CartItem
+from app.models import User, Order, OrderItem, Product, CartItem, ProductReview
 from app.schemas import OrderCreateIn, OrderOut, OrderItemOut
 
 router = APIRouter(prefix="/orders", tags=["订单"])
 
+REVIEWABLE_STATUSES = ("pending_receive", "completed")
 
-def serialize_order(order: Order) -> dict:
+
+def _reviewed_product_ids(db: Session, user_id: int) -> set[int]:
+    rows = db.query(ProductReview.product_id).filter(ProductReview.user_id == user_id).all()
+    return {r[0] for r in rows}
+
+
+def serialize_order(order: Order, reviewed_pids: set[int] | None = None) -> dict:
+    reviewed_pids = reviewed_pids if reviewed_pids is not None else set()
+    can_review_order = order.status in REVIEWABLE_STATUSES
+    items = []
+    has_unreviewed = False
+    for i in order.items:
+        reviewed = i.product_id in reviewed_pids
+        if can_review_order and not reviewed:
+            has_unreviewed = True
+        items.append(
+            OrderItemOut(
+                id=i.id,
+                product_id=i.product_id,
+                product_title=i.product_title,
+                price=i.price,
+                quantity=i.quantity,
+                reviewed=reviewed,
+            )
+        )
     return OrderOut(
         id=order.id,
         status=order.status,
@@ -20,16 +46,8 @@ def serialize_order(order: Order) -> dict:
         address=order.address,
         created_at=order.created_at,
         paid_at=order.paid_at,
-        items=[
-            OrderItemOut(
-                id=i.id,
-                product_id=i.product_id,
-                product_title=i.product_title,
-                price=i.price,
-                quantity=i.quantity,
-            )
-            for i in order.items
-        ],
+        items=items,
+        has_unreviewed=has_unreviewed,
     ).model_dump(mode="json")
 
 
@@ -107,7 +125,7 @@ def create_order(
         .filter(Order.id == order.id)
         .first()
     )
-    return ok(serialize_order(order))
+    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
 
 
 @router.get("")
@@ -119,7 +137,19 @@ def list_orders(
     db: Session = Depends(get_db),
 ):
     q = db.query(Order).options(joinedload(Order.items)).filter(Order.user_id == user.id)
-    if status:
+    if status == "unreviewed":
+        reviewed_subq = db.query(ProductReview.product_id).filter(
+            ProductReview.user_id == user.id
+        )
+        q = q.filter(Order.status.in_(REVIEWABLE_STATUSES)).filter(
+            exists().where(
+                and_(
+                    OrderItem.order_id == Order.id,
+                    OrderItem.product_id.notin_(reviewed_subq),
+                )
+            )
+        )
+    elif status:
         q = q.filter(Order.status == status)
     total = q.count()
     rows = (
@@ -128,9 +158,10 @@ def list_orders(
         .limit(page_size)
         .all()
     )
+    reviewed_pids = _reviewed_product_ids(db, user.id)
     return ok(
         {
-            "items": [serialize_order(o) for o in rows],
+            "items": [serialize_order(o, reviewed_pids) for o in rows],
             "total": total,
             "page": page,
             "page_size": page_size,
@@ -152,7 +183,7 @@ def get_order(
     )
     if not order:
         raise HTTPException(status_code=404, detail=fail(404, "订单不存在"))
-    return ok(serialize_order(order))
+    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
 
 
 @router.post("/{order_id}/pay")
@@ -178,7 +209,7 @@ def pay_order(
         .filter(Order.id == order_id)
         .first()
     )
-    return ok(serialize_order(order))
+    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
 
 
 @router.post("/{order_id}/confirm")
@@ -201,4 +232,4 @@ def confirm_order(
         .filter(Order.id == order_id)
         .first()
     )
-    return ok(serialize_order(order))
+    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
