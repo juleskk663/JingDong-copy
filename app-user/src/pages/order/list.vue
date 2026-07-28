@@ -31,8 +31,10 @@ import { api, getToken } from '../../utils/request.js'
 const tabs = [
   { label: '全部', value: '' },
   { label: '待付款', value: 'pending_pay' },
+  { label: '待发货', value: 'pending_ship' },
   { label: '待收货', value: 'pending_receive' },
   { label: '已完成', value: 'completed' },
+  { label: '未评价', value: 'unreviewed' },
 ]
 const status = ref('')
 const orders = ref([])
@@ -82,11 +84,14 @@ onShow(load)
   display: flex;
   background: #fff;
   padding: 16rpx;
-  gap: 20rpx;
+  gap: 16rpx;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 .tab {
   font-size: 26rpx;
   color: #666;
+  flex-shrink: 0;
 }
 .tab.active {
   color: #e1251b;

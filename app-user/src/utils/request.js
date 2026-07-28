@@ -98,6 +98,14 @@ export const api = {
       data: params,
     }),
   productDetail: (id) => request({ url: `/products/${id}` }),
+  merchantDetail: (id) => request({ url: `/merchants/${id}` }),
+  merchantProducts: (id, params = {}) =>
+    request({ url: `/merchants/${id}/products`, data: params }),
+  productReviews: (id, params = {}) =>
+    request({ url: `/products/${id}/reviews`, data: params }),
+  reviewEligibility: (id) => request({ url: `/products/${id}/reviews/eligibility` }),
+  createReview: (id, data) =>
+    request({ url: `/products/${id}/reviews`, method: 'POST', data }),
   cartList: () => request({ url: '/cart' }),
   cartAdd: (data) => request({ url: '/cart', method: 'POST', data }),
   cartUpdate: (id, data) => request({ url: `/cart/${id}`, method: 'PATCH', data }),
@@ -110,4 +118,6 @@ export const api = {
   refundCreate: (data) => request({ url: '/refunds', method: 'POST', data }),
   refundList: () => request({ url: '/refunds' }),
   refundUrge: (id) => request({ url: `/refunds/${id}/urge`, method: 'POST' }),
+  refundReturn: (id, data) => request({ url: `/refunds/${id}/return`, method: 'POST', data }),
+  refundArbitrate: (id) => request({ url: `/refunds/${id}/arbitrate`, method: 'POST' }),
 }

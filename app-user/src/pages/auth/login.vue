@@ -1,5 +1,9 @@
 <template>
   <view class="page">
+    <view class="nav">
+      <view class="nav-back" @tap="goBack">‹</view>
+      <text class="nav-title">登录</text>
+    </view>
     <view class="card">
       <text class="title">账号登录</text>
       <text class="subtitle">请输入账号和密码</text>
@@ -66,6 +70,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { api, setAuth } from '../../utils/request.js'
+import { safeBack } from '../../utils/nav.js'
 
 const REMEMBER_KEY = 'login_remember'
 
@@ -74,6 +79,10 @@ const password = ref('')
 const showPwd = ref(false)
 const remember = ref(false)
 const loading = ref(false)
+
+function goBack() {
+  safeBack()
+}
 
 onMounted(() => {
   const saved = uni.getStorageSync(REMEMBER_KEY)
@@ -118,7 +127,16 @@ async function onLogin() {
     saveRemember(u, p)
     setAuth(res.data.access_token, res.data.user)
     uni.showToast({ title: '登录成功', icon: 'success' })
-    setTimeout(() => uni.reLaunch({ url: '/pages/index/index' }), 400)
+    setTimeout(() => {
+      const pages = getCurrentPages()
+      if (pages.length > 1) {
+        uni.navigateBack({
+          fail: () => uni.reLaunch({ url: '/pages/index/index' }),
+        })
+      } else {
+        uni.reLaunch({ url: '/pages/index/index' })
+      }
+    }, 400)
   } catch (e) {
     // toast 已在 request 中处理
   } finally {
@@ -131,8 +149,29 @@ async function onLogin() {
 .page {
   min-height: 100vh;
   background: #f5f5f5;
-  padding: 80rpx 40rpx;
+  padding: 24rpx 40rpx 80rpx;
   box-sizing: border-box;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 12rpx 0 24rpx;
+}
+.nav-back {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #fff;
+  text-align: center;
+  line-height: 52rpx;
+  font-size: 40rpx;
+  color: #333;
+}
+.nav-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
 }
 .card {
   background: #fff;

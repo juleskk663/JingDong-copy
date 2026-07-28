@@ -183,6 +183,8 @@ class CartItemOut(BaseModel):
     price: Decimal
     stock: int
     cover_url: str
+    status: str = "on_sale"  # on_sale / off_sale / deleted
+    available: bool = True  # False 表示下架或商品已不存在，前端显示「失效」
 
 
 class OrderCreateIn(BaseModel):
@@ -197,6 +199,7 @@ class OrderItemOut(BaseModel):
     product_title: str
     price: Decimal
     quantity: int
+    reviewed: bool = False
 
 
 class OrderOut(BaseModel):
@@ -207,6 +210,7 @@ class OrderOut(BaseModel):
     created_at: datetime
     paid_at: Optional[datetime] = None
     items: list[OrderItemOut] = []
+    has_unreviewed: bool = False
 
 
 class RefundCreateIn(BaseModel):
@@ -286,3 +290,49 @@ class MerchantRefundOut(BaseModel):
     order_amount: Decimal
     created_at: datetime
     urged_at: Optional[datetime] = None
+
+
+class ReviewCreateIn(BaseModel):
+    level: str = Field(default="good")  # good/mid/bad
+    content: str = Field(default="", max_length=500)
+    score_overall: int = Field(default=10, ge=1, le=10)
+    score_logistics: int = Field(default=10, ge=1, le=10)
+    score_aftersale: int = Field(default=10, ge=1, le=10)
+    score_consult: int = Field(default=10, ge=1, le=10)
+    is_anonymous: bool = False
+
+    @field_validator("level")
+    @classmethod
+    def validate_level(cls, v: str) -> str:
+        if v not in ("good", "mid", "bad"):
+            raise ValueError("评价等级须为 good/mid/bad")
+        return v
+
+
+class ReviewOut(BaseModel):
+    id: int
+    product_id: int
+    merchant_id: int
+    level: str
+    content: str
+    score_overall: int
+    score_logistics: int
+    score_aftersale: int
+    score_consult: int
+    is_anonymous: bool = False
+    nickname: str = ""
+    avatar: str = ""
+    created_at: Optional[datetime] = None
+
+
+class MerchantOut(BaseModel):
+    id: int
+    shop_name: str
+    status: str
+    is_new_shop: bool
+    review_count: int
+    score_overall: Optional[float] = None
+    score_logistics: Optional[float] = None
+    score_aftersale: Optional[float] = None
+    score_consult: Optional[float] = None
+    product_count: int = 0

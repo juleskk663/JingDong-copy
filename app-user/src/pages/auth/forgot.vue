@@ -1,5 +1,9 @@
 <template>
   <view class="page">
+    <view class="nav">
+      <view class="nav-back" @tap="goBack">‹</view>
+      <text class="nav-title">忘记密码</text>
+    </view>
     <view class="card">
       <text class="title">忘记密码</text>
       <text class="subtitle">输入注册时的账号和邮箱，我们将发送重置链接</text>
@@ -49,11 +53,16 @@
 <script setup>
 import { ref } from 'vue'
 import { api } from '../../utils/request.js'
+import { safeBack } from '../../utils/nav.js'
 
 const username = ref('')
 const email = ref('')
 const loading = ref(false)
 const debugUrl = ref('')
+
+function goBack() {
+  safeBack()
+}
 
 function goLogin() {
   uni.redirectTo({
@@ -112,8 +121,29 @@ async function onSubmit() {
 .page {
   min-height: 100vh;
   background: #f5f5f5;
-  padding: 80rpx 40rpx;
+  padding: 24rpx 40rpx 80rpx;
   box-sizing: border-box;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 12rpx 0 24rpx;
+}
+.nav-back {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #fff;
+  text-align: center;
+  line-height: 52rpx;
+  font-size: 40rpx;
+  color: #333;
+}
+.nav-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
 }
 .card {
   background: #fff;

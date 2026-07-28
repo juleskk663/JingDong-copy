@@ -21,6 +21,18 @@
       }
     },
     {
+      "path": "pages/product/review",
+      "style": {
+        "navigationBarTitleText": "写评价"
+      }
+    },
+    {
+      "path": "pages/merchant/shop",
+      "style": {
+        "navigationBarTitleText": "店铺"
+      }
+    },
+    {
       "path": "pages/cart/index",
       "style": {
         "navigationBarTitleText": "购物车"
@@ -59,18 +71,21 @@
     {
       "path": "pages/auth/login",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "登录"
       }
     },
     {
       "path": "pages/auth/register",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "注册"
       }
     },
     {
       "path": "pages/auth/forgot",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "忘记密码"
       }
     },
