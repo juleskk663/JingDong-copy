@@ -336,3 +336,23 @@ class MerchantOut(BaseModel):
     score_aftersale: Optional[float] = None
     score_consult: Optional[float] = None
     product_count: int = 0
+
+
+# ---------- 管理员后台（C） ----------
+
+class UserStatusUpdate(BaseModel):
+    """用户状态更新"""
+    is_active: bool
+
+
+class RefundArbitrateRequest(BaseModel):
+    """退款仲裁请求"""
+    decision: str = Field(...)  # approve / reject
+    note: str = Field(min_length=1, max_length=500)  # 仲裁说明
+
+    @field_validator("decision")
+    @classmethod
+    def validate_decision(cls, v: str) -> str:
+        if v not in ("approve", "reject"):
+            raise ValueError("仲裁决定须为 approve 或 reject")
+        return v

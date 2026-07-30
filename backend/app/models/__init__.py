@@ -119,6 +119,7 @@ class Order(Base):
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
     refunds: Mapped[list["Refund"]] = relationship(back_populates="order")
+    user: Mapped["User"] = relationship()  # 添加user关系
 
 
 class OrderItem(Base):
@@ -132,6 +133,7 @@ class OrderItem(Base):
     quantity: Mapped[int] = mapped_column(Integer)
 
     order: Mapped["Order"] = relationship(back_populates="items")
+    product: Mapped["Product"] = relationship()  # 添加product关系
 
 
 class Refund(Base):
