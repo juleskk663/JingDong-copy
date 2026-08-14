@@ -1,5 +1,14 @@
 // H5 默认 localhost；小程序/APP 请改为局域网 IP
 const BASE_URL = 'http://127.0.0.1:8000/api/v1'
+export { BASE_URL }
+export const FILE_ORIGIN = 'http://127.0.0.1:8000'
+
+export function fileUrl(u) {
+  if (!u) return ''
+  if (/^https?:\/\//i.test(u)) return u
+  if (String(u).startsWith('/')) return FILE_ORIGIN + u
+  return `${FILE_ORIGIN}/uploads/${u}`
+}
 
 export function getToken() {
   return uni.getStorageSync('token') || ''
@@ -120,4 +129,68 @@ export const api = {
   refundUrge: (id) => request({ url: `/refunds/${id}/urge`, method: 'POST' }),
   refundReturn: (id, data) => request({ url: `/refunds/${id}/return`, method: 'POST', data }),
   refundArbitrate: (id) => request({ url: `/refunds/${id}/arbitrate`, method: 'POST' }),
+  csCurrent: () => request({ url: '/cs/session' }),
+  csStart: () => request({ url: '/cs/session', method: 'POST' }),
+  csSessions: (params = {}) => request({ url: '/cs/sessions', data: params }),
+  csSession: (id) => request({ url: `/cs/sessions/${id}` }),
+  csSend: (id, data) => request({ url: `/cs/sessions/${id}/messages`, method: 'POST', data }),
+  csClose: (id) => request({ url: `/cs/sessions/${id}/close`, method: 'POST' }),
+  inboxUnread: () => request({ url: '/inbox/unread' }),
+  inboxConversations: () => request({ url: '/inbox/conversations' }),
+  inboxDeleteConv: (kind, id) =>
+    request({ url: `/inbox/conversations/${kind}/${id}`, method: 'DELETE' }),
+  inboxOpenChat: (merchantId) =>
+    request({ url: `/inbox/chats/merchants/${merchantId}`, method: 'POST' }),
+  inboxChat: (id) => request({ url: `/inbox/chats/${id}` }),
+  inboxSend: (id, data) =>
+    request({ url: `/inbox/chats/${id}/messages`, method: 'POST', data }),
+  inboxInteractions: (params = {}) => request({ url: '/inbox/interactions', data: params }),
+  inboxReadInteract: (id) =>
+    request({ url: `/inbox/interactions/${id}/read`, method: 'POST' }),
+  inboxDeleteInteract: (id) =>
+    request({ url: `/inbox/interactions/${id}`, method: 'DELETE' }),
+  inboxReplyInteract: (id, data) =>
+    request({ url: `/inbox/interactions/${id}/reply`, method: 'POST', data }),
+  reviewLike: (productId, reviewId) =>
+    request({ url: `/products/${productId}/reviews/${reviewId}/like`, method: 'POST' }),
+  reviewComment: (productId, reviewId, data) =>
+    request({ url: `/products/${productId}/reviews/${reviewId}/comments`, method: 'POST', data }),
+  reviewAppend: (productId, reviewId, data) =>
+    request({ url: `/products/${productId}/reviews/${reviewId}/append`, method: 'POST', data }),
+}
+
+export function uploadImage(filePath) {
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: `${BASE_URL}/uploads`,
+      filePath,
+      name: 'file',
+      header: { Authorization: `Bearer ${getToken()}` },
+      success: (res) => {
+        let body = res.data
+        try {
+          if (typeof body === 'string') body = JSON.parse(body)
+        } catch (e) {
+          reject(e)
+          return
+        }
+        if (res.statusCode === 401 || body?.code === 401) {
+          clearAuth()
+          uni.showToast({ title: '请先登录', icon: 'none' })
+          reject(body)
+          return
+        }
+        if (res.statusCode >= 400 || (body && body.code && body.code !== 0)) {
+          uni.showToast({ title: body?.message || '上传失败', icon: 'none' })
+          reject(body || { message: '上传失败' })
+          return
+        }
+        resolve(body)
+      },
+      fail: (err) => {
+        uni.showToast({ title: '上传失败', icon: 'none' })
+        reject(err)
+      },
+    })
+  })
 }

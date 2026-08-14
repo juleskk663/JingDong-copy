@@ -3,11 +3,11 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, exists
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.deps import ok, fail, get_current_user
-from app.models import User, Order, OrderItem, Product, CartItem, ProductReview
+from app.models import User, Order, OrderItem, Product, CartItem, ProductReview, Refund, ReviewAppend
 from app.schemas import OrderCreateIn, OrderOut, OrderItemOut
 
 router = APIRouter(prefix="/orders", tags=["订单"])
@@ -20,13 +20,44 @@ def _reviewed_product_ids(db: Session, user_id: int) -> set[int]:
     return {r[0] for r in rows}
 
 
-def serialize_order(order: Order, reviewed_pids: set[int] | None = None) -> dict:
-    reviewed_pids = reviewed_pids if reviewed_pids is not None else set()
+def _review_meta(db: Session, user_id: int) -> tuple[dict[int, int], set[int]]:
+    rows = db.query(ProductReview).filter(ProductReview.user_id == user_id).all()
+    reviewed = {r.product_id: r.id for r in rows}
+    appended: set[int] = set()
+    if reviewed:
+        appended = {
+            x[0]
+            for x in db.query(ReviewAppend.review_id)
+            .filter(ReviewAppend.review_id.in_(list(reviewed.values())))
+            .all()
+        }
+    return reviewed, appended
+
+
+def _latest_refund(order: Order) -> Refund | None:
+    refunds = list(order.refunds or [])
+    if not refunds:
+        return None
+    return max(refunds, key=lambda r: r.id)
+
+
+def serialize_order(
+    order: Order,
+    reviewed_pids: set[int] | dict[int, int] | None = None,
+    appended_ids: set[int] | None = None,
+) -> dict:
+    reviewed_map: dict[int, int] = {}
+    if isinstance(reviewed_pids, dict):
+        reviewed_map = reviewed_pids
+    elif reviewed_pids:
+        reviewed_map = {pid: 0 for pid in reviewed_pids}
+    appended_ids = appended_ids if appended_ids is not None else set()
     can_review_order = order.status in REVIEWABLE_STATUSES
     items = []
     has_unreviewed = False
     for i in order.items:
-        reviewed = i.product_id in reviewed_pids
+        reviewed = i.product_id in reviewed_map
+        review_id = reviewed_map.get(i.product_id) or None
         if can_review_order and not reviewed:
             has_unreviewed = True
         items.append(
@@ -37,8 +68,11 @@ def serialize_order(order: Order, reviewed_pids: set[int] | None = None) -> dict
                 price=i.price,
                 quantity=i.quantity,
                 reviewed=reviewed,
+                review_id=review_id if reviewed else None,
+                appended=bool(review_id and review_id in appended_ids),
             )
         )
+    refund = _latest_refund(order)
     return OrderOut(
         id=order.id,
         status=order.status,
@@ -48,6 +82,8 @@ def serialize_order(order: Order, reviewed_pids: set[int] | None = None) -> dict
         paid_at=order.paid_at,
         items=items,
         has_unreviewed=has_unreviewed,
+        refund_status=refund.status if refund else None,
+        refund_id=refund.id if refund else None,
     ).model_dump(mode="json")
 
 
@@ -121,11 +157,11 @@ def create_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items))
+        .options(joinedload(Order.items), selectinload(Order.refunds))
         .filter(Order.id == order.id)
         .first()
     )
-    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
+    return ok(serialize_order(order, *_review_meta(db, user.id)))
 
 
 @router.get("")
@@ -136,7 +172,11 @@ def list_orders(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    q = db.query(Order).options(joinedload(Order.items)).filter(Order.user_id == user.id)
+    q = (
+        db.query(Order)
+        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .filter(Order.user_id == user.id)
+    )
     if status == "unreviewed":
         reviewed_subq = db.query(ProductReview.product_id).filter(
             ProductReview.user_id == user.id
@@ -149,6 +189,9 @@ def list_orders(
                 )
             )
         )
+    elif status in ("refund", "refunding"):
+        # 待退款 / 退款中 / 已退款 都出现在「退款/售后」
+        q = q.filter(exists().where(Refund.order_id == Order.id))
     elif status:
         q = q.filter(Order.status == status)
     total = q.count()
@@ -158,10 +201,10 @@ def list_orders(
         .limit(page_size)
         .all()
     )
-    reviewed_pids = _reviewed_product_ids(db, user.id)
+    reviewed_map, appended_ids = _review_meta(db, user.id)
     return ok(
         {
-            "items": [serialize_order(o, reviewed_pids) for o in rows],
+            "items": [serialize_order(o, reviewed_map, appended_ids) for o in rows],
             "total": total,
             "page": page,
             "page_size": page_size,
@@ -177,13 +220,13 @@ def get_order(
 ):
     order = (
         db.query(Order)
-        .options(joinedload(Order.items))
+        .options(joinedload(Order.items), selectinload(Order.refunds))
         .filter(Order.id == order_id, Order.user_id == user.id)
         .first()
     )
     if not order:
         raise HTTPException(status_code=404, detail=fail(404, "订单不存在"))
-    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
+    return ok(serialize_order(order, *_review_meta(db, user.id)))
 
 
 @router.post("/{order_id}/pay")
@@ -203,11 +246,11 @@ def pay_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items))
+        .options(joinedload(Order.items), selectinload(Order.refunds))
         .filter(Order.id == order_id)
         .first()
     )
-    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
+    return ok(serialize_order(order, *_review_meta(db, user.id)))
 
 
 @router.post("/{order_id}/confirm")
@@ -226,8 +269,8 @@ def confirm_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items))
+        .options(joinedload(Order.items), selectinload(Order.refunds))
         .filter(Order.id == order_id)
         .first()
     )
-    return ok(serialize_order(order, _reviewed_product_ids(db, user.id)))
+    return ok(serialize_order(order, *_review_meta(db, user.id)))

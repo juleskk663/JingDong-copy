@@ -7,7 +7,9 @@ from datetime import datetime, timedelta
 
 from app.database import get_db
 from app.deps import ok, fail, require_role
-from app.models import User, Merchant, Order, Refund, Product
+from app.models import User, Merchant, Order, Refund, Product, CsSession
+from app.services import cs as cs_svc
+from app.services.realtime import push_cs
 from app import schemas
 
 router = APIRouter(prefix="/admin", tags=["管理员"])
@@ -298,3 +300,77 @@ def get_order_list(
         "page": page,
         "page_size": page_size,
     })
+
+
+# ========== 官方客服 ==========
+@router.get("/cs/sessions")
+def admin_cs_sessions(
+    status: Optional[str] = Query("human", description="human / closed / all"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(30, ge=1, le=100),
+    _: User = Depends(require_role("cs", "biz_admin", "tech_admin")),
+    db: Session = Depends(get_db),
+):
+    """客服信息列表：转人工后的会话会出现在此。"""
+    q = db.query(CsSession)
+    if status == "human":
+        q = q.filter(CsSession.status == "human")
+    elif status == "closed":
+        q = q.filter(CsSession.status == "closed")
+    elif status != "all":
+        q = q.filter(CsSession.status == status)
+    rows = q.order_by(desc(CsSession.cs_unread), desc(CsSession.last_message_at)).all()
+    items = []
+    for s in rows:
+        s = cs_svc.close_if_idle(db, s)
+        if status == "human" and s.status != "human":
+            continue
+        if status == "closed" and s.status != "closed":
+            continue
+        items.append(cs_svc.serialize_session(db, s))
+    total = len(items)
+    start = (page - 1) * page_size
+    return ok({
+        "items": items[start:start + page_size],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    })
+
+
+@router.get("/cs/sessions/{session_id}")
+def admin_cs_session_detail(
+    session_id: int,
+    admin: User = Depends(require_role("cs", "biz_admin", "tech_admin")),
+    db: Session = Depends(get_db),
+):
+    session = db.get(CsSession, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail=fail(404, "会话不存在"))
+    session = cs_svc.close_if_idle(db, session)
+    cs_svc.claim_session(db, session, admin)
+    return ok(cs_svc.serialize_session(db, session, include_messages=True, mark_read="cs"))
+
+
+@router.post("/cs/sessions/{session_id}/messages")
+def admin_cs_reply(
+    session_id: int,
+    data: schemas.CsMessageIn,
+    admin: User = Depends(require_role("cs", "biz_admin", "tech_admin")),
+    db: Session = Depends(get_db),
+):
+    session = db.get(CsSession, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail=fail(404, "会话不存在"))
+    session = cs_svc.close_if_idle(db, session)
+    if session.status != "human":
+        raise HTTPException(status_code=400, detail=fail(400, "当前会话不可回复"))
+    content = data.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail=fail(400, "请输入内容"))
+    cs_svc.claim_session(db, session, admin)
+    cs_svc.add_message(db, session, "cs", content, sender_id=admin.id)
+    db.commit()
+    db.refresh(session)
+    push_cs(session)
+    return ok(cs_svc.serialize_session(db, session, include_messages=True, mark_read="cs"))

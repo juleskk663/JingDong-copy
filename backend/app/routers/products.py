@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.deps import ok, fail
-from app.models import Product, Category, Merchant
+from app.models import Product, Category, ProductReview
 from app.schemas import ProductOut, CategoryOut
 
 router = APIRouter(tags=["商品"])
@@ -24,6 +25,7 @@ def serialize_product(p: Product) -> dict:
         status=p.status,
         sold=p.sold,
         shop_name=shop_name,
+        province=p.province or "",
     )
     return data.model_dump(mode="json")
 
@@ -41,11 +43,15 @@ def list_products(
     category_id: int | None = None,
     merchant_id: int | None = None,
     keyword: str | None = None,
+    sort: str = Query("default", description="default / sold / review"),
+    price_min: float | None = Query(None, ge=0),
+    price_max: float | None = Query(None, ge=0),
+    province: str | None = None,
     db: Session = Depends(get_db),
 ):
     q = (
         db.query(Product)
-        .options(joinedload(Product.merchant))
+        .options(selectinload(Product.merchant))
         .filter(Product.status == "on_sale")
     )
     if category_id:
@@ -53,14 +59,38 @@ def list_products(
     if merchant_id:
         q = q.filter(Product.merchant_id == merchant_id)
     if keyword:
-        q = q.filter(Product.title.contains(keyword))
+        q = q.filter(Product.title.contains(keyword.strip()))
+    if province and province.strip() and province.strip() != "全国":
+        q = q.filter(Product.province == province.strip())
+    if price_min is not None and price_max is not None and price_min > price_max:
+        price_min, price_max = price_max, price_min
+    if price_min is not None:
+        q = q.filter(Product.price >= price_min)
+    if price_max is not None:
+        q = q.filter(Product.price <= price_max)
+
     total = q.count()
-    items = (
-        q.order_by(Product.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
-    )
+
+    if sort == "sold":
+        q = q.order_by(Product.sold.desc(), Product.id.desc())
+    elif sort == "review":
+        avg_score = (
+            db.query(
+                ProductReview.product_id.label("pid"),
+                func.avg(ProductReview.score_overall).label("avg_score"),
+            )
+            .group_by(ProductReview.product_id)
+            .subquery()
+        )
+        q = q.outerjoin(avg_score, Product.id == avg_score.c.pid).order_by(
+            func.coalesce(avg_score.c.avg_score, 0).desc(),
+            Product.sold.desc(),
+            Product.id.desc(),
+        )
+    else:
+        q = q.order_by(Product.id.desc())
+
+    items = q.offset((page - 1) * page_size).limit(page_size).all()
     return ok(
         {
             "items": [serialize_product(p) for p in items],

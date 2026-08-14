@@ -7,6 +7,7 @@ import UsersView from '../views/UsersView.vue'
 import RefundsView from '../views/RefundsView.vue'
 import MerchantsView from '../views/MerchantsView.vue'
 import OrdersView from '../views/OrdersView.vue'
+import ChatView from '../views/ChatView.vue'
 
 const routes = [
   {
@@ -37,6 +38,12 @@ const routes = [
         name: 'Refunds',
         component: RefundsView,
         meta: { title: '退款仲裁', roles: ['cs', 'biz_admin', 'tech_admin'] },
+      },
+      {
+        path: 'cs',
+        name: 'CsChat',
+        component: ChatView,
+        meta: { title: '客服消息', roles: ['cs', 'biz_admin', 'tech_admin'] },
       },
       {
         path: 'merchants',

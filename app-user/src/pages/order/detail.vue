@@ -1,13 +1,13 @@
 <template>
   <view class="page" v-if="order">
     <view class="card">
-      <text class="status">{{ statusText(order.status) }}</text>
-      <text class="tip">{{ statusTip(order.status) }}</text>
+      <text class="status" :class="statusClass(order)">{{ displayStatus(order) }}</text>
+      <text class="tip">{{ displayTip(order) }}</text>
       <text class="meta">订单号 #{{ order.id }}</text>
       <text class="meta">地址：{{ order.address }}</text>
       <text v-if="order.paid_at" class="meta">支付时间：{{ formatTime(order.paid_at) }}</text>
     </view>
-    <view class="card" v-for="it in order.items" :key="it.id">
+    <view class="card" v-for="it in order.items" :key="it.id" @tap="goProduct(it.product_id)">
       <view class="item-row">
         <view class="item-body">
           <text class="title">{{ it.product_title }}</text>
@@ -18,7 +18,12 @@
           class="review-btn"
           @tap.stop="goReview(it.product_id)"
         >写评价</view>
-        <text v-else-if="it.reviewed" class="reviewed">已评价</text>
+        <view
+          v-else-if="canAppendItem(it)"
+          class="review-btn"
+          @tap.stop="goAppend(it)"
+        >追评</view>
+        <text v-else-if="it.reviewed" class="reviewed">{{ it.appended ? '已追评' : '已评价' }}</text>
       </view>
     </view>
     <view class="card">
@@ -28,10 +33,15 @@
       <view v-if="order.status === 'pending_pay'" class="btn" @tap="pay">去支付</view>
       <view v-if="order.status === 'pending_receive'" class="btn" @tap="confirm">确认收货</view>
       <view
-        v-if="['pending_receive', 'completed', 'pending_ship'].includes(order.status)"
+        v-if="canApplyRefund(order)"
         class="btn ghost"
         @tap="goRefund"
       >申请退款</view>
+      <view
+        v-if="order.refund_id"
+        class="btn ghost"
+        @tap="goRefundList"
+      >查看退款</view>
     </view>
   </view>
 </template>
@@ -62,12 +72,56 @@ const tips = {
 
 const reviewable = ['pending_receive', 'completed']
 
+const REFUND_PENDING = ['pending', 'approved', 'returning', 'rejected', 'arbitrating']
+
 function statusText(s) {
   return map[s] || s
 }
 
 function statusTip(s) {
   return tips[s] || ''
+}
+
+function isRefunded(o) {
+  return o && o.refund_status === 'completed'
+}
+
+function isRefunding(o) {
+  return o && REFUND_PENDING.includes(o.refund_status)
+}
+
+function displayStatus(o) {
+  if (isRefunded(o)) return '已退款'
+  if (isRefunding(o)) return '待退款'
+  if (o.refund_status === 'closed') return '退款关闭'
+  return statusText(o.status)
+}
+
+function displayTip(o) {
+  if (isRefunded(o)) return '退款已完成'
+  if (o.refund_status === 'pending') return '商家审核中，可在退款列表催办'
+  if (o.refund_status === 'approved') return '商家已同意，请寄回商品'
+  if (o.refund_status === 'returning') return '寄回中，等待商家确认'
+  if (o.refund_status === 'rejected') return '商家已拒绝，可申请客服介入'
+  if (o.refund_status === 'arbitrating') return '客服仲裁中'
+  if (o.refund_status === 'closed') return '平台维持商家决定，退款已关闭'
+  return statusTip(o.status)
+}
+
+function statusClass(o) {
+  if (isRefunded(o) || (o && o.refund_status === 'closed')) return 'gray'
+  if (isRefunding(o)) return 'refunding'
+  return ''
+}
+
+function canApplyRefund(o) {
+  if (!o) return false
+  if (!['pending_receive', 'completed', 'pending_ship'].includes(o.status)) return false
+  // 已有进行中的退款或已退款完成，不再重复申请
+  if (['pending', 'approved', 'returning', 'arbitrating', 'completed'].includes(o.refund_status)) {
+    return false
+  }
+  return true
 }
 
 function formatTime(v) {
@@ -77,6 +131,15 @@ function formatTime(v) {
 
 function canReviewItem(it) {
   return order.value && reviewable.includes(order.value.status) && !it.reviewed
+}
+
+function canAppendItem(it) {
+  return order.value && reviewable.includes(order.value.status) && it.reviewed && !it.appended
+}
+
+function goAppend(it) {
+  const rid = it.review_id ? `&review_id=${it.review_id}` : ''
+  uni.navigateTo({ url: `/pages/product/append?id=${it.product_id}${rid}` })
 }
 
 async function load() {
@@ -108,8 +171,17 @@ function goRefund() {
   uni.navigateTo({ url: `/pages/refund/apply?order_id=${orderId}` })
 }
 
+function goRefundList() {
+  uni.navigateTo({ url: '/pages/refund/list' })
+}
+
 function goReview(productId) {
   uni.navigateTo({ url: `/pages/product/review?id=${productId}` })
+}
+
+function goProduct(productId) {
+  if (!productId) return
+  uni.navigateTo({ url: `/pages/product/detail?id=${productId}` })
 }
 
 onLoad((q) => {
@@ -140,6 +212,12 @@ onShow(() => {
   font-weight: 700;
   color: #e1251b;
   display: block;
+}
+.status.gray {
+  color: #999;
+}
+.status.refunding {
+  color: #c45c00;
 }
 .tip {
   display: block;

@@ -161,6 +161,7 @@ class ProductOut(BaseModel):
     status: str
     sold: int
     shop_name: str = ""
+    province: str = ""
 
     class Config:
         from_attributes = True
@@ -200,6 +201,8 @@ class OrderItemOut(BaseModel):
     price: Decimal
     quantity: int
     reviewed: bool = False
+    review_id: Optional[int] = None
+    appended: bool = False
 
 
 class OrderOut(BaseModel):
@@ -211,6 +214,8 @@ class OrderOut(BaseModel):
     paid_at: Optional[datetime] = None
     items: list[OrderItemOut] = []
     has_unreviewed: bool = False
+    refund_status: Optional[str] = None
+    refund_id: Optional[int] = None
 
 
 class RefundCreateIn(BaseModel):
@@ -244,6 +249,7 @@ class MerchantProductIn(BaseModel):
     original_price: Optional[Decimal] = None
     stock: int = Field(ge=0)
     cover_url: str = ""
+    province: str = Field(default="", max_length=20)
 
 
 class MerchantProductPatchIn(BaseModel):
@@ -254,6 +260,7 @@ class MerchantProductPatchIn(BaseModel):
     original_price: Optional[Decimal] = None
     stock: Optional[int] = Field(default=None, ge=0)
     cover_url: Optional[str] = None
+    province: Optional[str] = Field(default=None, max_length=20)
     status: Optional[str] = None  # on_sale / off_sale
 
 
@@ -309,6 +316,44 @@ class ReviewCreateIn(BaseModel):
         return v
 
 
+class ReviewCommentIn(BaseModel):
+    content: str = Field(min_length=1, max_length=200)
+    parent_id: Optional[int] = None
+
+
+class ReviewAppendIn(BaseModel):
+    content: str = Field(default="", max_length=500)
+    images: list[str] = Field(default_factory=list)
+
+    @field_validator("images")
+    @classmethod
+    def validate_images(cls, v: list[str]) -> list[str]:
+        if len(v) > 6:
+            raise ValueError("追评图片最多 6 张")
+        return v[:6]
+
+
+class ChatMessageIn(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class ReviewCommentOut(BaseModel):
+    id: int
+    user_id: int
+    nickname: str = ""
+    avatar: str = ""
+    content: str
+    parent_id: Optional[int] = None
+    reply_to: str = ""
+    created_at: Optional[datetime] = None
+
+
+class ReviewAppendOut(BaseModel):
+    content: str = ""
+    images: list[str] = []
+    created_at: Optional[datetime] = None
+
+
 class ReviewOut(BaseModel):
     id: int
     product_id: int
@@ -323,6 +368,10 @@ class ReviewOut(BaseModel):
     nickname: str = ""
     avatar: str = ""
     created_at: Optional[datetime] = None
+    like_count: int = 0
+    liked: bool = False
+    comments: list[ReviewCommentOut] = []
+    append: Optional[ReviewAppendOut] = None
 
 
 class MerchantOut(BaseModel):
@@ -343,6 +392,10 @@ class MerchantOut(BaseModel):
 class UserStatusUpdate(BaseModel):
     """用户状态更新"""
     is_active: bool
+
+
+class CsMessageIn(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
 
 
 class RefundArbitrateRequest(BaseModel):

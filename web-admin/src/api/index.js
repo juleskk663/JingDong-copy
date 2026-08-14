@@ -75,4 +75,9 @@ export const getMerchantList = (params) => api.get('/admin/merchants', { params 
 // ========== 订单管理 ==========
 export const getOrderList = (params) => api.get('/admin/orders', { params })
 
+// ========== 官方客服 ==========
+export const getCsSessions = (params) => api.get('/admin/cs/sessions', { params })
+export const getCsSession = (id) => api.get(`/admin/cs/sessions/${id}`)
+export const replyCsSession = (id, data) => api.post(`/admin/cs/sessions/${id}/messages`, data)
+
 export default api

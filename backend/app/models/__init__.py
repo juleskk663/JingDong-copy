@@ -71,6 +71,7 @@ class Product(Base):
     cover_url: Mapped[str] = mapped_column(String(500), default="")
     status: Mapped[str] = mapped_column(String(20), default="on_sale")
     sold: Mapped[int] = mapped_column(Integer, default=0)
+    province: Mapped[str] = mapped_column(String(20), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     merchant: Mapped["Merchant"] = relationship(back_populates="products")
@@ -182,4 +183,139 @@ class ProductReview(Base):
 
     user: Mapped["User"] = relationship()
     product: Mapped["Product"] = relationship()
+
+
+class CsSession(Base):
+    """官方客服会话：bot 智能回复 / human 人工 / closed 已结束。"""
+
+    __tablename__ = "cs_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="bot")  # bot / human / closed
+    assigned_cs_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_message_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    last_preview: Mapped[str] = mapped_column(String(200), default="")
+    last_sender_role: Mapped[str] = mapped_column(String(20), default="bot")
+    cs_unread: Mapped[int] = mapped_column(Integer, default=0)
+    user_unread: Mapped[int] = mapped_column(Integer, default=0)
+    hidden_by_user: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship()
+    messages: Mapped[list["CsMessage"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
+    )
+
+
+class CsMessage(Base):
+    __tablename__ = "cs_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("cs_sessions.id"), index=True)
+    sender_role: Mapped[str] = mapped_column(String(20))  # user / bot / cs / system
+    sender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    session: Mapped["CsSession"] = relationship(back_populates="messages")
+
+
+class MerchantSession(Base):
+    """用户与店铺客服的会话（每对用户+商家一条）。"""
+
+    __tablename__ = "merchant_sessions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "merchant_id", name="uq_merchant_session_user"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"), index=True)
+    last_message_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    last_preview: Mapped[str] = mapped_column(String(200), default="")
+    last_sender_role: Mapped[str] = mapped_column(String(20), default="bot")
+    merchant_unread: Mapped[int] = mapped_column(Integer, default=0)
+    user_unread: Mapped[int] = mapped_column(Integer, default=0)
+    hidden_by_user: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship()
+    merchant: Mapped["Merchant"] = relationship()
+    messages: Mapped[list["MerchantMessage"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan"
+    )
+
+
+class MerchantMessage(Base):
+    __tablename__ = "merchant_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("merchant_sessions.id"), index=True)
+    sender_role: Mapped[str] = mapped_column(String(20))  # user / merchant / bot
+    sender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    session: Mapped["MerchantSession"] = relationship(back_populates="messages")
+
+
+class ReviewLike(Base):
+    __tablename__ = "review_likes"
+    __table_args__ = (
+        UniqueConstraint("review_id", "user_id", name="uq_review_like_user"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("product_reviews.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ReviewComment(Base):
+    __tablename__ = "review_comments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("product_reviews.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("review_comments.id"), nullable=True, index=True
+    )
+    content: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship()
+
+
+class ReviewAppend(Base):
+    """追评：仅文字 + 图片，不可再次打分。每条评价最多一条。"""
+
+    __tablename__ = "review_appends"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("product_reviews.id"), unique=True)
+    content: Mapped[str] = mapped_column(String(500), default="")
+    images: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ReviewNotify(Base):
+    """评价互动通知：点赞 / 评论 / 回复，发给被互动的用户。"""
+
+    __tablename__ = "review_notifies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("product_reviews.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="comment")  # like / comment / reply
+    comment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    preview: Mapped[str] = mapped_column(String(200), default="")
+    is_read: Mapped[int] = mapped_column(Integer, default=0)
+    hidden: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    actor: Mapped["User"] = relationship(foreign_keys=[actor_id])
+    review: Mapped["ProductReview"] = relationship()
 

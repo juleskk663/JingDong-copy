@@ -8,6 +8,7 @@
           <view v-if="shop.is_new_shop" class="new-tag">新店</view>
           <text v-else class="review-n">共 {{ shop.review_count }} 条评价</text>
         </view>
+        <view class="cs-btn" @tap="goCs">客服</view>
       </view>
 
       <view v-if="!shop.is_new_shop" class="scores">
@@ -80,7 +81,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { api } from '../../utils/request.js'
+import { api, getToken } from '../../utils/request.js'
 
 const shop = ref(null)
 const hot = ref([])
@@ -117,6 +118,15 @@ function goProduct(id) {
   uni.navigateTo({ url: `/pages/product/detail?id=${id}` })
 }
 
+function goCs() {
+  if (!getToken()) {
+    uni.navigateTo({ url: '/pages/auth/login' })
+    return
+  }
+  if (!merchantId) return
+  uni.navigateTo({ url: `/pages/msg/chat?merchant_id=${merchantId}` })
+}
+
 onLoad((q) => {
   load(Number(q.id))
 })
@@ -142,6 +152,18 @@ onShow(() => {
   display: flex;
   align-items: center;
   gap: 20rpx;
+}
+.shop-info {
+  flex: 1;
+  min-width: 0;
+}
+.cs-btn {
+  flex-shrink: 0;
+  border: 1rpx solid #e1251b;
+  color: #e1251b;
+  font-size: 24rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 28rpx;
 }
 .shop-avatar {
   width: 96rpx;

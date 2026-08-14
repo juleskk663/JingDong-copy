@@ -67,4 +67,8 @@ export const api = {
   approveRefund: (id) => request.post(`/merchant/refunds/${id}/approve`),
   rejectRefund: (id, reason) => request.post(`/merchant/refunds/${id}/reject`, { reason }),
   confirmReturn: (id) => request.post(`/merchant/refunds/${id}/confirm-return`),
+
+  chats: (params) => request.get('/merchant/chats', { params }),
+  chatDetail: (id) => request.get(`/merchant/chats/${id}`),
+  chatReply: (id, body) => request.post(`/merchant/chats/${id}/messages`, body),
 }
