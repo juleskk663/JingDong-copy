@@ -46,6 +46,7 @@ const map = {
   returning: '寄回中，待商家确认',
   completed: '退款完成',
   arbitrating: '客服仲裁中',
+  closed: '平台维持商家决定',
 }
 
 const tips = {
@@ -55,6 +56,7 @@ const tips = {
   returning: '商品寄回中，等待商家确认收货后退款',
   completed: '退款已完成',
   arbitrating: '已提交客服，请等待平台处理',
+  closed: '客服已裁决，维持商家拒绝，退款已关闭',
 }
 
 function statusText(s) {

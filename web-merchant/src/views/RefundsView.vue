@@ -104,6 +104,7 @@ const STATUS = {
   rejected: { text: '已拒绝', tag: 'danger' },
   arbitrating: { text: '仲裁中', tag: 'danger' },
   completed: { text: '退款完成', tag: 'success' },
+  closed: { text: '仲裁完结', tag: 'info' },
 }
 const statusText = (s) => STATUS[s]?.text || s
 const statusTag = (s) => STATUS[s]?.tag || 'info'

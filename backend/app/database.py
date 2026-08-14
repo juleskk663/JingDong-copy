@@ -63,7 +63,22 @@ def ensure_schema():
             )
         if "urged_at" not in rcols:
             alters.append("ALTER TABLE refunds ADD COLUMN urged_at DATETIME")
+        # 仲裁相关字段
+        if "arbitrate_note" not in rcols:
+            alters.append("ALTER TABLE refunds ADD COLUMN arbitrate_note TEXT DEFAULT ''")
+        if "arbitrated_at" not in rcols:
+            alters.append("ALTER TABLE refunds ADD COLUMN arbitrated_at DATETIME")
+        if "arbitrated_by" not in rcols:
+            alters.append("ALTER TABLE refunds ADD COLUMN arbitrated_by INTEGER")
         if alters:
             with engine.begin() as conn:
                 for sql in alters:
                     conn.execute(text(sql))
+
+    if "merchants" in tables:
+        mcols = {c["name"] for c in insp.get_columns("merchants")}
+        if "contact_phone" not in mcols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE merchants ADD COLUMN contact_phone VARCHAR(20) DEFAULT ''")
+                )

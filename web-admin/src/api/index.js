@@ -1,0 +1,78 @@
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+
+const api = axios.create({
+  baseURL: '/api/v1',
+  timeout: 10000,
+})
+
+// 请求拦截器：添加 token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('admin_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => {
+    return Promise.reject(error)
+  }
+)
+
+// 响应拦截器：统一错误处理
+api.interceptors.response.use(
+  (response) => {
+    const { data } = response
+    if (data.code === 0) {
+      return data
+    } else {
+      ElMessage.error(data.message || '请求失败')
+      return Promise.reject(data)
+    }
+  },
+  (error) => {
+    if (error.response) {
+      const { status, data } = error.response
+      if (status === 401) {
+        ElMessage.error('未登录或登录已过期')
+        localStorage.removeItem('admin_token')
+        localStorage.removeItem('admin_user')
+        window.location.href = '/login'
+      } else if (status === 403) {
+        ElMessage.error('权限不足')
+      } else {
+        const msg = data?.detail || data?.message || '请求失败'
+        ElMessage.error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+      }
+    } else {
+      ElMessage.error('网络错误')
+    }
+    return Promise.reject(error)
+  }
+)
+
+// ========== 认证相关 ==========
+export const login = (data) => api.post('/auth/login', data)
+export const getMe = () => api.get('/users/me')
+
+// ========== 用户管理 ==========
+export const getUserList = (params) => api.get('/admin/users', { params })
+export const getUserDetail = (id) => api.get(`/admin/users/${id}`)
+export const updateUserStatus = (id, data) => api.patch(`/admin/users/${id}/status`, data)
+
+// ========== 退款仲裁 ==========
+export const getRefundList = (params) => api.get('/admin/refunds', { params })
+export const getRefundDetail = (id) => api.get(`/admin/refunds/${id}`)
+export const arbitrateRefund = (id, data) => api.post(`/admin/refunds/${id}/arbitrate`, data)
+
+// ========== 数据看板 ==========
+export const getDashboardStats = () => api.get('/admin/dashboard/stats')
+
+// ========== 商家管理 ==========
+export const getMerchantList = (params) => api.get('/admin/merchants', { params })
+
+// ========== 订单管理 ==========
+export const getOrderList = (params) => api.get('/admin/orders', { params })
+
+export default api
