@@ -11,9 +11,13 @@ from app.models import (
     Order,
     OrderItem,
     User,
+    ReviewAppend,
+    ReviewLike,
 )
-from app.schemas import ReviewCreateIn, ReviewOut, MerchantOut
+from app.schemas import ReviewAppendIn, ReviewCommentIn, ReviewCreateIn, MerchantOut
 from app.routers.products import serialize_product
+from app.services.reviews import add_notify, add_review_comment, serialize_review
+import json
 
 router = APIRouter(tags=["店铺与评价"])
 
@@ -52,30 +56,6 @@ def merchant_stats(db: Session, merchant_id: int) -> dict:
         data["score_aftersale"] = _avg([r.score_aftersale for r in rows])
         data["score_consult"] = _avg([r.score_consult for r in rows])
     return data
-
-
-def serialize_review(r: ProductReview) -> dict:
-    anonymous = bool(getattr(r, "is_anonymous", 0))
-    nickname = "匿名用户"
-    avatar = ""
-    if not anonymous and r.user:
-        nickname = r.user.nickname or r.user.username
-        avatar = r.user.avatar or "preset:0"
-    return ReviewOut(
-        id=r.id,
-        product_id=r.product_id,
-        merchant_id=r.merchant_id,
-        level=r.level,
-        content=r.content or "",
-        score_overall=r.score_overall,
-        score_logistics=r.score_logistics,
-        score_aftersale=r.score_aftersale,
-        score_consult=r.score_consult,
-        is_anonymous=anonymous,
-        nickname=nickname,
-        avatar=avatar,
-        created_at=r.created_at,
-    ).model_dump(mode="json")
 
 
 def user_purchased_product(db: Session, user_id: int, product_id: int) -> Order | None:
@@ -152,6 +132,7 @@ def list_reviews(
     level: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=50),
+    user: User | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ):
     p = db.get(Product, product_id)
@@ -186,7 +167,7 @@ def list_reviews(
     }
     return ok(
         {
-            "items": [serialize_review(r) for r in rows],
+            "items": [serialize_review(r, db, user) for r in rows],
             "total": total,
             "counts": {k: int(v) for k, v in counts.items()},
             "page": page,
@@ -212,7 +193,19 @@ def review_eligibility(
         .first()
     )
     if exists:
-        return ok({"can_review": False, "reason": "已评价过", "reviewed": True})
+        appended = (
+            db.query(ReviewAppend).filter(ReviewAppend.review_id == exists.id).first()
+        )
+        return ok(
+            {
+                "can_review": False,
+                "reason": "已评价过",
+                "reviewed": True,
+                "review_id": exists.id,
+                "can_append": appended is None,
+                "appended": appended is not None,
+            }
+        )
     order = user_purchased_product(db, user.id, product_id)
     if not order:
         return ok({"can_review": False, "reason": "购买后可评价", "reviewed": False})
@@ -262,4 +255,107 @@ def create_review(
         .filter(ProductReview.id == review.id)
         .first()
     )
-    return ok(serialize_review(review))
+    return ok(serialize_review(review, db, user))
+
+
+def _get_review_or_404(db: Session, product_id: int, review_id: int) -> ProductReview:
+    p = db.get(Product, product_id)
+    if not p:
+        raise HTTPException(status_code=404, detail=fail(404, "商品不存在"))
+    review = (
+        db.query(ProductReview)
+        .options(joinedload(ProductReview.user))
+        .filter(ProductReview.id == review_id, ProductReview.product_id == product_id)
+        .first()
+    )
+    if not review:
+        raise HTTPException(status_code=404, detail=fail(404, "评价不存在"))
+    return review
+
+
+@router.post("/products/{product_id}/reviews/{review_id}/like")
+def toggle_review_like(
+    product_id: int,
+    review_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    review = _get_review_or_404(db, product_id, review_id)
+    row = (
+        db.query(ReviewLike)
+        .filter(ReviewLike.review_id == review.id, ReviewLike.user_id == user.id)
+        .first()
+    )
+    if row:
+        db.delete(row)
+        db.commit()
+        liked = False
+    else:
+        db.add(ReviewLike(review_id=review.id, user_id=user.id))
+        add_notify(
+            db,
+            user_id=review.user_id,
+            actor_id=user.id,
+            review_id=review.id,
+            kind="like",
+            preview="赞了你的评价",
+        )
+        db.commit()
+        liked = True
+    count = db.query(ReviewLike).filter(ReviewLike.review_id == review.id).count()
+    return ok({"liked": liked, "like_count": int(count)})
+
+
+@router.post("/products/{product_id}/reviews/{review_id}/comments")
+def create_review_comment(
+    product_id: int,
+    review_id: int,
+    body: ReviewCommentIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    review = _get_review_or_404(db, product_id, review_id)
+    add_review_comment(db, review, user, body.content.strip(), parent_id=body.parent_id)
+    db.commit()
+    review = (
+        db.query(ProductReview)
+        .options(joinedload(ProductReview.user))
+        .filter(ProductReview.id == review.id)
+        .first()
+    )
+    return ok(serialize_review(review, db, user))
+
+
+@router.post("/products/{product_id}/reviews/{review_id}/append")
+def append_review(
+    product_id: int,
+    review_id: int,
+    body: ReviewAppendIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    review = _get_review_or_404(db, product_id, review_id)
+    if review.user_id != user.id:
+        raise HTTPException(status_code=403, detail=fail(403, "只能追评自己的评价"))
+    exists = db.query(ReviewAppend).filter(ReviewAppend.review_id == review.id).first()
+    if exists:
+        raise HTTPException(status_code=400, detail=fail(400, "该评价已追评"))
+    content = (body.content or "").strip()
+    images = [x for x in (body.images or []) if x]
+    if not content and not images:
+        raise HTTPException(status_code=400, detail=fail(400, "请填写文字或上传图片"))
+    db.add(
+        ReviewAppend(
+            review_id=review.id,
+            content=content,
+            images=json.dumps(images, ensure_ascii=False),
+        )
+    )
+    db.commit()
+    review = (
+        db.query(ProductReview)
+        .options(joinedload(ProductReview.user))
+        .filter(ProductReview.id == review.id)
+        .first()
+    )
+    return ok(serialize_review(review, db, user))

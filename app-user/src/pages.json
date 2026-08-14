@@ -14,6 +14,20 @@
       }
     },
     {
+      "path": "pages/search/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "搜索"
+      }
+    },
+    {
+      "path": "pages/search/result",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "搜索结果"
+      }
+    },
+    {
       "path": "pages/product/detail",
       "style": {
         "navigationStyle": "custom",
@@ -92,6 +106,7 @@
     {
       "path": "pages/user/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "个人中心"
       }
     },
@@ -117,6 +132,39 @@
       "path": "pages/address/edit",
       "style": {
         "navigationBarTitleText": "新增收货地址"
+      }
+    },
+    {
+      "path": "pages/cs/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "官方客服"
+      }
+    },
+    {
+      "path": "pages/cs/history",
+      "style": {
+        "navigationBarTitleText": "聊天记录"
+      }
+    },
+    {
+      "path": "pages/msg/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "消息"
+      }
+    },
+    {
+      "path": "pages/msg/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "店铺客服"
+      }
+    },
+    {
+      "path": "pages/product/append",
+      "style": {
+        "navigationBarTitleText": "追评"
       }
     }
   ],

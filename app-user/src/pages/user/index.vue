@@ -1,5 +1,12 @@
 <template>
   <view class="page">
+    <view class="nav" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="nav-inner">
+        <text class="nav-title">个人中心</text>
+        <view class="cs-entry" @tap="goCs">客服</view>
+      </view>
+    </view>
+    <view class="body" :style="{ paddingTop: navPad + 'px' }">
     <!-- 用户卡片 -->
     <view class="profile-card" @tap="onCardTap">
       <template v-if="user">
@@ -62,6 +69,7 @@
       <view v-if="user" class="menu-item" @tap="goAddress">收货地址</view>
       <view v-if="user" class="menu-item danger" @tap="logout">退出登录</view>
     </view>
+    </view>
     <TabBar current="user" />
   </view>
 </template>
@@ -76,6 +84,17 @@ import { avatarStyle, avatarLetter, maskPhone } from '../../utils/user.js'
 const user = ref(null)
 const defaultAddr = ref(null)
 const joinedDays = ref(0)
+const statusBarHeight = ref(0)
+const navPad = ref(56)
+
+try {
+  const info = uni.getSystemInfoSync()
+  statusBarHeight.value = info.statusBarHeight || 0
+  navPad.value = statusBarHeight.value + 56
+} catch (e) {
+  statusBarHeight.value = 0
+  navPad.value = 56
+}
 
 async function refresh() {
   user.value = getUser()
@@ -105,6 +124,14 @@ async function refresh() {
   } catch (e) {
     defaultAddr.value = null
   }
+}
+
+function goCs() {
+  if (!getToken()) {
+    goLogin()
+    return
+  }
+  uni.navigateTo({ url: '/pages/cs/chat' })
 }
 
 function onCardTap() {
@@ -165,6 +192,36 @@ onShow(refresh)
 .page {
   min-height: 100vh;
   background: #f5f5f5;
+  box-sizing: border-box;
+}
+.nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  z-index: 20;
+  border-bottom: 1rpx solid #f0f0f0;
+}
+.nav-inner {
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28rpx;
+}
+.nav-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #222;
+}
+.cs-entry {
+  font-size: 28rpx;
+  color: #e1251b;
+  font-weight: 600;
+  padding: 8rpx 8rpx 8rpx 24rpx;
+}
+.body {
   padding: 24rpx;
   padding-bottom: 140rpx;
   box-sizing: border-box;

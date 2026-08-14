@@ -87,6 +87,7 @@ def seed_if_empty(db: Session) -> None:
         categories.append(c)
 
     # 商品（复制扩展到 30+）
+    provinces = ["广东", "北京", "浙江", "上海", "江苏"]
     for idx in range(30):
         title, desc, price, original, cat_idx = PRODUCT_SEED[idx % len(PRODUCT_SEED)]
         merchant = merchant_rows[idx % len(merchant_rows)]
@@ -104,7 +105,22 @@ def seed_if_empty(db: Session) -> None:
                 cover_url="",
                 status="on_sale",
                 sold=10 + idx * 3,
+                province=provinces[idx % len(provinces)],
             )
         )
 
     db.commit()
+
+
+def fill_product_provinces(db: Session) -> None:
+    """已有库为商品补发货地，便于地区筛选演示。"""
+    fallback = ["广东", "北京", "浙江", "上海", "江苏"]
+    rows = db.query(Product).order_by(Product.id.asc()).all()
+    changed = False
+    for i, p in enumerate(rows):
+        if p.province:
+            continue
+        p.province = fallback[i % len(fallback)]
+        changed = True
+    if changed:
+        db.commit()

@@ -16,6 +16,9 @@
         <el-menu-item index="/refunds">
           <el-icon><RefreshLeft /></el-icon><span>退款审核</span>
         </el-menu-item>
+        <el-menu-item index="/chats">
+          <el-icon><ChatDotRound /></el-icon><span>客服消息</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
 
@@ -37,7 +40,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { DataBoard, Goods, Tickets, RefreshLeft } from '@element-plus/icons-vue'
+import { DataBoard, Goods, Tickets, RefreshLeft, ChatDotRound } from '@element-plus/icons-vue'
 import { clearAuth, getUser } from '../api'
 
 const router = useRouter()

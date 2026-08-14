@@ -26,7 +26,7 @@
             <span :class="{ 'low-stock': row.stock < 10 }">{{ row.stock }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="sold" label="已售" width="90" />
+        <el-table-column prop="province" label="发货地" width="90" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="row.status === 'on_sale' ? 'success' : 'info'">
@@ -71,6 +71,11 @@
         <el-form-item label="库存" prop="stock">
           <el-input-number v-model="editForm.stock" :min="0" :precision="0" />
         </el-form-item>
+        <el-form-item label="发货地" prop="province">
+          <el-select v-model="editForm.province" placeholder="请选择发货省份" style="width: 100%" filterable>
+            <el-option v-for="p in PROVINCES" :key="p" :label="p" :value="p" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="封面图">
           <el-input v-model="editForm.cover_url" placeholder="图片 URL（可空，用占位图）" />
         </el-form-item>
@@ -99,14 +104,22 @@ const query = reactive({ keyword: '', status: '', page: 1, page_size: 10 })
 const dialogVisible = ref(false)
 const editing = ref(null)
 const editRef = ref()
+const PROVINCES = [
+  '北京', '上海', '广东', '浙江', '江苏', '山东', '四川', '湖北', '湖南',
+  '河南', '河北', '福建', '安徽', '辽宁', '陕西', '重庆', '天津', '江西',
+  '云南', '广西', '山西', '黑龙江', '吉林', '贵州', '海南', '甘肃', '内蒙古',
+  '新疆', '宁夏', '青海', '西藏',
+]
+
 const editForm = reactive({
-  title: '', category_id: null, desc: '', price: 1, original_price: null, stock: 0, cover_url: '',
+  title: '', category_id: null, desc: '', price: 1, original_price: null, stock: 0, cover_url: '', province: '广东',
 })
 const editRules = {
   title: [{ required: true, message: '请输入商品标题', trigger: 'blur' }],
   category_id: [{ required: true, message: '请选择分类', trigger: 'change' }],
   price: [{ required: true, message: '请输入价格', trigger: 'blur' }],
   stock: [{ required: true, message: '请输入库存', trigger: 'blur' }],
+  province: [{ required: true, message: '请选择发货地', trigger: 'change' }],
 }
 
 async function load(page) {
@@ -132,12 +145,12 @@ function openEdit(row) {
     Object.assign(editForm, {
       title: row.title, category_id: row.category_id, desc: row.desc,
       price: Number(row.price), original_price: row.original_price ? Number(row.original_price) : null,
-      stock: row.stock, cover_url: row.cover_url,
+      stock: row.stock, cover_url: row.cover_url, province: row.province || '广东',
     })
   } else {
     Object.assign(editForm, {
       title: '', category_id: categories.value[0]?.id ?? null, desc: '',
-      price: 1, original_price: null, stock: 0, cover_url: '',
+      price: 1, original_price: null, stock: 0, cover_url: '', province: '广东',
     })
   }
   dialogVisible.value = true
@@ -151,7 +164,7 @@ async function save() {
       title: editForm.title, category_id: editForm.category_id, desc: editForm.desc,
       price: editForm.price.toFixed(2),
       original_price: editForm.original_price ? editForm.original_price.toFixed(2) : null,
-      stock: editForm.stock, cover_url: editForm.cover_url,
+      stock: editForm.stock, cover_url: editForm.cover_url, province: editForm.province,
     }
     if (editing.value) {
       await api.updateProduct(editing.value.id, body)

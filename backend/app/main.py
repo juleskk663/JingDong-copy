@@ -4,10 +4,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse
 
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
 from app.config import settings
 from app.database import Base, engine, SessionLocal, ensure_schema
-from app.seed import seed_if_empty
-from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin
+from app.seed import seed_if_empty, fill_product_provinces
+from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin, cs, inbox, uploads, realtime
 from app.templates.reset_password import RESET_PASSWORD_HTML
 
 @asynccontextmanager
@@ -17,6 +20,7 @@ async def lifespan(_: FastAPI):
     db = SessionLocal()
     try:
         seed_if_empty(db)
+        fill_product_provinces(db)
     finally:
         db.close()
     yield
@@ -67,6 +71,14 @@ app.include_router(addresses.router, prefix=settings.api_prefix)
 app.include_router(merchant.router, prefix=settings.api_prefix)
 app.include_router(merchants.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)  # 管理员路由
+app.include_router(cs.router, prefix=settings.api_prefix)
+app.include_router(inbox.router, prefix=settings.api_prefix)
+app.include_router(uploads.router, prefix=settings.api_prefix)
+app.include_router(realtime.router, prefix=settings.api_prefix)
+
+_UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(_UPLOAD_DIR)), name="uploads")
 
 
 @app.get("/")

@@ -82,3 +82,19 @@ def ensure_schema():
                 conn.execute(
                     text("ALTER TABLE merchants ADD COLUMN contact_phone VARCHAR(20) DEFAULT ''")
                 )
+
+    if "products" in tables:
+        pcols = {c["name"] for c in insp.get_columns("products")}
+        if "province" not in pcols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE products ADD COLUMN province VARCHAR(20) DEFAULT ''")
+                )
+
+    if "cs_sessions" in tables:
+        ccols = {c["name"] for c in insp.get_columns("cs_sessions")}
+        if "hidden_by_user" not in ccols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE cs_sessions ADD COLUMN hidden_by_user INTEGER DEFAULT 0")
+                )

@@ -18,6 +18,7 @@
           <text v-if="product.original_price" class="origin">¥{{ product.original_price }}</text>
           <text class="title">{{ product.title }}</text>
           <text class="desc">{{ product.desc || '暂无更多内容' }}</text>
+          <text v-if="product.province" class="ship">发货地：{{ product.province }}</text>
           <view class="shop-row" @tap="goShop">
             <text class="shop">店铺：{{ product.shop_name || '暂无更多内容' }}</text>
             <text class="shop-link">进店 ›</text>
@@ -57,6 +58,50 @@
             <text class="review-scores">
               整体{{ r.score_overall }} · 物流{{ r.score_logistics }} · 售后{{ r.score_aftersale }} · 咨询{{ r.score_consult }}
             </text>
+            <view v-if="r.append" class="append-box">
+              <text class="append-label">追评</text>
+              <text class="append-text">{{ r.append.content }}</text>
+              <view v-if="r.append.images && r.append.images.length" class="append-imgs">
+                <image
+                  v-for="img in r.append.images"
+                  :key="img"
+                  class="append-img"
+                  :src="fileUrl(img)"
+                  mode="aspectFill"
+                />
+              </view>
+            </view>
+            <view class="review-ops">
+              <text class="op" :class="{ on: r.liked }" @tap="toggleLike(r)">
+                {{ r.liked ? '已赞' : '点赞' }} {{ r.like_count || 0 }}
+              </text>
+              <text class="op" @tap="toggleComments(r)">评论 {{ (r.comments || []).length }}</text>
+            </view>
+            <view v-if="commentOpen[r.id]" class="cmt-box">
+              <view
+                v-for="c in r.comments || []"
+                :key="c.id"
+                class="cmt"
+                @tap="setReply(r, c)"
+              >
+                <text class="cmt-name">{{ c.nickname }}</text>
+                <text v-if="c.reply_to" class="cmt-to">回复 {{ c.reply_to }}</text>
+                <text class="cmt-text">{{ c.content }}</text>
+              </view>
+              <view v-if="!(r.comments || []).length" class="cmt-empty">还没有评论，来说两句</view>
+              <view class="cmt-input-row">
+                <input
+                  class="cmt-input"
+                  :value="commentDraft[r.id] || ''"
+                  :placeholder="replyTo[r.id] ? ('回复 ' + replyTo[r.id].nickname) : '写评论...'"
+                  placeholder-class="ph"
+                  confirm-type="send"
+                  @input="onDraft(r, $event)"
+                  @confirm="sendComment(r)"
+                />
+                <text class="cmt-send" @tap="sendComment(r)">发送</text>
+              </view>
+            </view>
           </view>
 
           <view
@@ -105,6 +150,9 @@
         <view class="side" @tap="goShop">
           <text class="side-t">店铺</text>
         </view>
+        <view class="side" @tap="goCs">
+          <text class="side-t">客服</text>
+        </view>
         <view class="btn ghost" @tap="addCart">加入购物车</view>
         <view class="btn" @tap="buyNow">立即购买</view>
       </view>
@@ -119,7 +167,7 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { api, getToken } from '../../utils/request.js'
+import { api, fileUrl, getToken } from '../../utils/request.js'
 import { safeBack } from '../../utils/nav.js'
 import { avatarStyle, avatarLetter } from '../../utils/user.js'
 
@@ -131,6 +179,9 @@ const reviews = ref([])
 const reviewCounts = ref({ all: 0, good: 0, mid: 0, bad: 0 })
 const reviewLevel = ref('all')
 const reviewsExpanded = ref(false)
+const commentOpen = ref({})
+const commentDraft = ref({})
+const replyTo = ref({})
 let productId = 0
 
 const reviewTabs = [
@@ -162,6 +213,58 @@ function ensureLogin() {
 function goShop() {
   if (!product.value?.merchant_id) return
   uni.navigateTo({ url: `/pages/merchant/shop?id=${product.value.merchant_id}` })
+}
+
+function goCs() {
+  if (!ensureLogin()) return
+  if (!product.value?.merchant_id) return
+  uni.navigateTo({ url: `/pages/msg/chat?merchant_id=${product.value.merchant_id}` })
+}
+
+function toggleComments(r) {
+  commentOpen.value = { ...commentOpen.value, [r.id]: !commentOpen.value[r.id] }
+}
+
+function onDraft(r, e) {
+  commentDraft.value = { ...commentDraft.value, [r.id]: e.detail.value }
+}
+
+function setReply(r, c) {
+  replyTo.value = { ...replyTo.value, [r.id]: c }
+}
+
+async function toggleLike(r) {
+  if (!ensureLogin()) return
+  try {
+    const res = await api.reviewLike(productId, r.id)
+    r.liked = res.data.liked
+    r.like_count = res.data.like_count
+  } catch (e) {
+    // handled
+  }
+}
+
+async function sendComment(r) {
+  if (!ensureLogin()) return
+  const text = (commentDraft.value[r.id] || '').trim()
+  if (!text) {
+    uni.showToast({ title: '请输入评论', icon: 'none' })
+    return
+  }
+  try {
+    const parent = replyTo.value[r.id]
+    const res = await api.reviewComment(productId, r.id, {
+      content: text,
+      parent_id: parent?.id,
+    })
+    const idx = reviews.value.findIndex((x) => x.id === r.id)
+    if (idx >= 0) reviews.value[idx] = res.data
+    commentDraft.value = { ...commentDraft.value, [r.id]: '' }
+    replyTo.value = { ...replyTo.value, [r.id]: null }
+    commentOpen.value = { ...commentOpen.value, [r.id]: true }
+  } catch (e) {
+    // handled
+  }
 }
 
 async function loadReviews() {
@@ -308,6 +411,12 @@ onMounted(() => {
   display: block;
   margin-top: 8rpx;
   color: #999;
+  font-size: 24rpx;
+}
+.ship {
+  display: block;
+  margin-top: 12rpx;
+  color: #666;
   font-size: 24rpx;
 }
 .shop-row {
@@ -461,6 +570,93 @@ onMounted(() => {
   margin-top: 8rpx;
   font-size: 22rpx;
   color: #999;
+}
+.append-box {
+  margin-top: 12rpx;
+  padding: 12rpx;
+  background: #fafafa;
+  border-radius: 8rpx;
+}
+.append-label {
+  font-size: 22rpx;
+  color: #e1251b;
+  font-weight: 600;
+  margin-right: 8rpx;
+}
+.append-text {
+  font-size: 24rpx;
+  color: #444;
+  line-height: 1.5;
+}
+.append-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+.append-img {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 8rpx;
+  background: #eee;
+}
+.review-ops {
+  display: flex;
+  gap: 32rpx;
+  margin-top: 12rpx;
+}
+.op {
+  font-size: 24rpx;
+  color: #888;
+}
+.op.on {
+  color: #e1251b;
+}
+.cmt-box {
+  margin-top: 12rpx;
+  background: #f7f7f7;
+  border-radius: 8rpx;
+  padding: 12rpx;
+}
+.cmt {
+  font-size: 24rpx;
+  color: #444;
+  line-height: 1.5;
+  padding: 6rpx 0;
+}
+.cmt-name {
+  color: #2d8cf0;
+  margin-right: 8rpx;
+}
+.cmt-to {
+  color: #999;
+  margin-right: 8rpx;
+}
+.cmt-empty {
+  font-size: 22rpx;
+  color: #bbb;
+  padding: 8rpx 0;
+}
+.cmt-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+.cmt-input {
+  flex: 1;
+  height: 56rpx;
+  background: #fff;
+  border-radius: 28rpx;
+  padding: 0 16rpx;
+  font-size: 24rpx;
+}
+.cmt-send {
+  font-size: 24rpx;
+  color: #e1251b;
+}
+.ph {
+  color: #bbb;
 }
 .hint {
   margin-top: 12rpx;

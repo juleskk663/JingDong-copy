@@ -14,6 +14,11 @@
         class="card"
         :class="{ invalid: !item.available }"
       >
+        <view
+          class="check"
+          :class="{ on: item.checked, disabled: !item.available }"
+          @tap="toggleItem(item)"
+        />
         <view class="img placeholder">
           <view v-if="!item.available" class="invalid-mask">失效</view>
         </view>
@@ -36,11 +41,17 @@
         </view>
       </view>
       <view class="footer" v-if="items.length">
+        <view class="all" @tap="toggleAll">
+          <view class="check" :class="{ on: allChecked, disabled: !validItems.length }" />
+          <text class="all-text">全选</text>
+        </view>
         <view class="total-wrap">
           <text class="total">合计 ¥{{ total }}</text>
-          <text v-if="invalidCount" class="hint">{{ invalidCount }} 件失效商品未计入</text>
+          <text class="hint">已选 {{ selectedItems.length }} 件{{ invalidCount ? `，${invalidCount} 件失效未计入` : '' }}</text>
         </view>
-        <view class="btn" :class="{ disabled: !validItems.length }" @tap="checkout">去结算</view>
+        <view class="btn" :class="{ disabled: !selectedItems.length }" @tap="checkout">
+          去结算{{ selectedItems.length ? `(${selectedItems.length})` : '' }}
+        </view>
       </view>
     </template>
     <TabBar current="cart" />
@@ -55,12 +66,17 @@ import { api, getToken } from '../../utils/request.js'
 
 const items = ref([])
 const loggedIn = ref(false)
+const initialized = ref(false)
 
 const validItems = computed(() => items.value.filter((i) => i.available !== false))
 const invalidCount = computed(() => items.value.length - validItems.value.length)
+const selectedItems = computed(() => validItems.value.filter((i) => i.checked))
+const allChecked = computed(
+  () => validItems.value.length > 0 && validItems.value.every((i) => i.checked)
+)
 
 const total = computed(() =>
-  validItems.value
+  selectedItems.value
     .reduce((sum, i) => sum + Number(i.price) * Number(i.quantity), 0)
     .toFixed(2)
 )
@@ -69,17 +85,41 @@ async function load() {
   loggedIn.value = !!getToken()
   if (!loggedIn.value) {
     items.value = []
+    initialized.value = false
     return
   }
+  const prevChecked = new Set(items.value.filter((i) => i.checked).map((i) => i.id))
+  const keepPrev = initialized.value
   try {
     const res = await api.cartList()
-    items.value = (res.data || []).map((i) => ({
-      ...i,
-      available: i.available !== false && i.status !== 'off_sale' && i.status !== 'deleted',
-    }))
+    items.value = (res.data || []).map((i) => {
+      const available = i.available !== false && i.status !== 'off_sale' && i.status !== 'deleted'
+      return {
+        ...i,
+        available,
+        checked: available && (keepPrev ? prevChecked.has(i.id) : true),
+      }
+    })
+    initialized.value = true
   } catch (e) {
     items.value = []
   }
+}
+
+function toggleItem(item) {
+  if (!item.available) {
+    uni.showToast({ title: '失效商品不能结算', icon: 'none' })
+    return
+  }
+  item.checked = !item.checked
+}
+
+function toggleAll() {
+  if (!validItems.value.length) return
+  const next = !allChecked.value
+  items.value.forEach((i) => {
+    if (i.available) i.checked = next
+  })
 }
 
 function goLogin() {
@@ -104,11 +144,11 @@ async function remove(item) {
 }
 
 function checkout() {
-  if (!validItems.value.length) {
-    uni.showToast({ title: '没有可结算的商品', icon: 'none' })
+  if (!selectedItems.value.length) {
+    uni.showToast({ title: '请选择要结算的商品', icon: 'none' })
     return
   }
-  const ids = validItems.value.map((i) => i.id).join(',')
+  const ids = selectedItems.value.map((i) => i.id).join(',')
   uni.navigateTo({ url: `/pages/order/confirm?cart_ids=${ids}` })
 }
 
@@ -157,6 +197,23 @@ onShow(load)
   border-radius: 12rpx;
   padding: 20rpx;
   margin-bottom: 16rpx;
+  align-items: center;
+}
+.check {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  border: 2rpx solid #ccc;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.check.on {
+  border-color: #e1251b;
+  background: radial-gradient(circle, #e1251b 45%, #fff 50%);
+}
+.check.disabled {
+  border-color: #ddd;
+  background: #f0f0f0;
 }
 .card.invalid {
   opacity: 0.72;
@@ -244,12 +301,24 @@ onShow(load)
   bottom: 110rpx;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16rpx;
   background: #fff;
   padding: 16rpx 24rpx;
   border-top: 1rpx solid #eee;
 }
+.all {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.all-text {
+  font-size: 24rpx;
+  color: #666;
+}
 .total-wrap {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }

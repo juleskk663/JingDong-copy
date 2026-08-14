@@ -23,6 +23,10 @@
           <el-icon><Ticket /></el-icon>
           <span>退款仲裁</span>
         </el-menu-item>
+        <el-menu-item index="/cs" v-if="hasPermission(['cs', 'biz_admin', 'tech_admin'])">
+          <el-icon><ChatDotRound /></el-icon>
+          <span>客服消息</span>
+        </el-menu-item>
         <el-menu-item index="/merchants" v-if="hasPermission(['biz_admin', 'tech_admin'])">
           <el-icon><Shop /></el-icon>
           <span>商家管理</span>

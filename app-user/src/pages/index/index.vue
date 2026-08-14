@@ -2,15 +2,9 @@
   <view class="page">
     <view class="header" :style="{ paddingTop: statusBarHeight + 'px' }">
       <view class="search-row">
-        <view class="search-bar">
-          <input
-            v-model="keyword"
-            class="search-input"
-            placeholder="搜索商品"
-            confirm-type="search"
-            @confirm="loadProducts"
-          />
-          <view class="search-btn" @tap="loadProducts">搜索</view>
+        <view class="search-bar" @tap="goSearch">
+          <text class="search-placeholder">搜索商品</text>
+          <view class="search-btn">搜索</view>
         </view>
       </view>
     </view>
@@ -48,8 +42,11 @@ import { api } from '../../utils/request.js'
 
 const statusBarHeight = ref(0)
 const headerPad = ref(60)
-const keyword = ref('')
 const products = ref([])
+
+function goSearch() {
+  uni.navigateTo({ url: '/pages/search/index' })
+}
 
 function goDetail(id) {
   uni.navigateTo({
@@ -65,7 +62,6 @@ async function loadProducts() {
     const res = await api.products({
       page: 1,
       page_size: 20,
-      keyword: keyword.value || undefined,
     })
     products.value = res.data?.items || []
   } catch (e) {
@@ -110,9 +106,10 @@ onShow(loadProducts)
   padding: 0 8rpx 0 20rpx;
   height: 64rpx;
 }
-.search-input {
+.search-placeholder {
   flex: 1;
   font-size: 26rpx;
+  color: #bbb;
 }
 .search-btn {
   background: #e1251b;

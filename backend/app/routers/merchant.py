@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.deps import ok, fail, require_role
-from app.models import User, Merchant, Product, Order, OrderItem, Refund
+from app.models import User, Merchant, Product, Order, OrderItem, Refund, MerchantSession
 from app.schemas import (
     MerchantProductIn,
     MerchantProductPatchIn,
@@ -15,8 +15,11 @@ from app.schemas import (
     OrderItemOut,
     ProductOut,
     RefundRejectIn,
+    ChatMessageIn,
 )
 from app.services import apply_refund_auto_approve
+from app.services import merchant_chat as chat_svc
+from app.services.realtime import push_merchant
 
 router = APIRouter(prefix="/merchant", tags=["商家后台"])
 
@@ -95,6 +98,7 @@ def serialize_product(p: Product) -> dict:
         status=p.status,
         sold=p.sold,
         shop_name=p.merchant.shop_name if p.merchant else "",
+        province=p.province or "",
     ).model_dump(mode="json")
 
 
@@ -224,6 +228,7 @@ def create_product(
         original_price=body.original_price,
         stock=body.stock,
         cover_url=body.cover_url or "",
+        province=(body.province or "").strip(),
         status="on_sale",
         sold=0,
     )
@@ -251,6 +256,8 @@ def update_product(
     data = body.model_dump(exclude_unset=True)
     if "status" in data and data["status"] not in ("on_sale", "off_sale"):
         raise HTTPException(status_code=400, detail=fail(400, "非法的商品状态"))
+    if "province" in data and data["province"] is not None:
+        data["province"] = str(data["province"]).strip()
     for key, value in data.items():
         setattr(product, key, value)
     db.commit()
@@ -384,3 +391,66 @@ def confirm_return(
     refund.status = "completed"
     db.commit()
     return ok(serialize_refund(db, refund), message="退款完成")
+
+
+@router.get("/chats")
+def list_chats(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    q = db.query(MerchantSession).filter(MerchantSession.merchant_id == merchant.id)
+    total = q.count()
+    rows = (
+        q.order_by(MerchantSession.merchant_unread.desc(), MerchantSession.last_message_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return ok(
+        {
+            "items": [chat_svc.serialize_session(db, s) for s in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )
+
+
+def _own_chat(db: Session, merchant: Merchant, session_id: int) -> MerchantSession:
+    session = (
+        db.query(MerchantSession)
+        .filter(MerchantSession.id == session_id, MerchantSession.merchant_id == merchant.id)
+        .first()
+    )
+    if not session:
+        raise HTTPException(status_code=404, detail=fail(404, "会话不存在"))
+    return session
+
+
+@router.get("/chats/{session_id}")
+def get_chat(
+    session_id: int,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    session = _own_chat(db, merchant, session_id)
+    return ok(chat_svc.serialize_session(db, session, include_messages=True, mark_read="merchant"))
+
+
+@router.post("/chats/{session_id}/messages")
+def reply_chat(
+    session_id: int,
+    body: ChatMessageIn,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    session = _own_chat(db, merchant, session_id)
+    chat_svc.add_message(
+        db, session, "merchant", body.content.strip(), sender_id=merchant.user_id
+    )
+    db.commit()
+    db.refresh(session)
+    push_merchant(session, merchant.user_id)
+    return ok(chat_svc.serialize_session(db, session, include_messages=True, mark_read="merchant"))

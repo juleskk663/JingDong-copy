@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     reset_token_expire_minutes: int = 30
     # 退款申请超过该小时数未被商家审核，系统自动视为同意（超时自动通过机制）
     refund_auto_approve_hours: int = 48
+    # 客服会话超过该分钟数无消息往来则自动结束
+    cs_idle_minutes: int = 10
 
     # 对外访问地址（重置链接用；真机/邮箱打开请改成局域网 IP）
     public_base_url: str = "http://127.0.0.1:8000"

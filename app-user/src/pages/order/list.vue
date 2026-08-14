@@ -9,15 +9,21 @@
         @tap="switchStatus(t.value)"
       >{{ t.label }}</text>
     </view>
-    <view v-for="o in orders" :key="o.id" class="card" @tap="goDetail(o.id)">
+    <view
+      v-for="o in orders"
+      :key="o.id"
+      class="card"
+      :class="{ refunded: isRefunded(o) }"
+      @tap="goDetail(o.id)"
+    >
       <view class="row">
         <text>订单 #{{ o.id }}</text>
-        <text class="status">{{ statusText(o.status) }}</text>
+        <text class="status" :class="statusClass(o)">{{ displayStatus(o) }}</text>
       </view>
       <view v-for="it in o.items" :key="it.id" class="item">
         {{ it.product_title }} x{{ it.quantity }}
       </view>
-      <text class="amount">¥{{ o.total_amount }}</text>
+      <text class="amount" :class="{ muted: isRefunded(o) }">¥{{ o.total_amount }}</text>
     </view>
     <view v-if="!orders.length" class="empty">暂无订单</view>
   </view>
@@ -34,6 +40,7 @@ const tabs = [
   { label: '待发货', value: 'pending_ship' },
   { label: '待收货', value: 'pending_receive' },
   { label: '已完成', value: 'completed' },
+  { label: '退款/售后', value: 'refund' },
   { label: '未评价', value: 'unreviewed' },
 ]
 const status = ref('')
@@ -47,8 +54,31 @@ const map = {
   cancelled: '已取消',
 }
 
+const REFUND_PENDING = ['pending', 'approved', 'returning', 'rejected', 'arbitrating']
+
 function statusText(s) {
   return map[s] || s
+}
+
+function isRefunded(o) {
+  return o.refund_status === 'completed'
+}
+
+function isRefunding(o) {
+  return REFUND_PENDING.includes(o.refund_status)
+}
+
+function displayStatus(o) {
+  if (isRefunded(o)) return '已退款'
+  if (isRefunding(o)) return '待退款'
+  if (o.refund_status === 'closed') return '退款关闭'
+  return statusText(o.status)
+}
+
+function statusClass(o) {
+  if (isRefunded(o) || o.refund_status === 'closed') return 'gray'
+  if (isRefunding(o)) return 'refunding'
+  return ''
 }
 
 async function load() {
@@ -103,6 +133,9 @@ onShow(load)
   border-radius: 12rpx;
   padding: 24rpx;
 }
+.card.refunded {
+  color: #999;
+}
 .row {
   display: flex;
   justify-content: space-between;
@@ -111,10 +144,19 @@ onShow(load)
 .status {
   color: #e1251b;
 }
+.status.gray {
+  color: #999;
+}
+.status.refunding {
+  color: #c45c00;
+}
 .item {
   font-size: 24rpx;
   color: #666;
   margin-bottom: 6rpx;
+}
+.card.refunded .item {
+  color: #bbb;
 }
 .amount {
   display: block;
@@ -122,6 +164,10 @@ onShow(load)
   color: #e1251b;
   font-weight: 700;
   margin-top: 12rpx;
+}
+.amount.muted {
+  color: #999;
+  font-weight: 500;
 }
 .empty {
   text-align: center;
