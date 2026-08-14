@@ -24,7 +24,9 @@ def get_dashboard_stats(
     merchant_count = db.query(func.count(User.id)).filter(User.role == "merchant").scalar()
     order_count = db.query(func.count(Order.id)).scalar()
     refund_count = (
-        db.query(func.count(Refund.id)).filter(Refund.status == "arbitrating").scalar()
+        db.query(func.count(Refund.id))
+        .filter(Refund.status.in_(["rejected", "arbitrating"]))
+        .scalar()
     )
 
     return ok({
@@ -123,9 +125,11 @@ def get_refund_list(
     query = db.query(Refund)
     
     if status:
-        # "待仲裁"标签页显示 rejected 和 arbitrating 状态
+        # "待仲裁"：商家已拒绝或用户已申请介入；"已完成"：退款完成或仲裁维持商家
         if status == "arbitrating":
             query = query.filter(Refund.status.in_(["rejected", "arbitrating"]))
+        elif status == "completed":
+            query = query.filter(Refund.status.in_(["completed", "closed"]))
         else:
             query = query.filter(Refund.status == status)
     
@@ -209,8 +213,8 @@ def arbitrate_refund(
         refund.status = "approved"
         refund.arbitrate_note = f"[管理员 {admin.username} 仲裁] {data.note}"
     elif data.decision == "reject":
-        # 支持商家，维持拒绝
-        refund.status = "rejected"
+        # 支持商家：终态 closed（区别于商家初次拒绝的 rejected，避免仍出现在待仲裁列表）
+        refund.status = "closed"
         refund.arbitrate_note = f"[管理员 {admin.username} 仲裁] {data.note}"
     else:
         raise HTTPException(status_code=400, detail=fail(400, "无效的仲裁决定"))

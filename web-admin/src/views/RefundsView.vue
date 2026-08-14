@@ -126,10 +126,11 @@ const form = ref({
 const statusMap = {
   pending: '待审核',
   approved: '已同意',
-  rejected: '待仲裁',  // 从管理员视角，商家拒绝后需要仲裁
+  rejected: '待仲裁',  // 商家已拒绝，等待平台介入
   returning: '寄回中',
   arbitrating: '仲裁中',
-  completed: '已完成',
+  completed: '退款完成',
+  closed: '仲裁完结',
 }
 
 const getStatusText = (status) => statusMap[status] || status
@@ -141,7 +142,8 @@ const getStatusTagType = (status) => {
     rejected: 'warning',    // 待仲裁 - 橙色（商家已拒绝，需管理员介入）
     returning: 'info',      // 寄回中 - 灰色
     arbitrating: 'warning', // 仲裁中 - 橙色
-    completed: 'success',   // 已完成 - 绿色
+    completed: 'success',   // 退款完成 - 绿色
+    closed: 'info',         // 仲裁完结（支持商家）- 灰色
   }
   return typeMap[status] || ''
 }

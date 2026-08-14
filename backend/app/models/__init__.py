@@ -39,6 +39,7 @@ class Merchant(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
     shop_name: Mapped[str] = mapped_column(String(100))
+    contact_phone: Mapped[str] = mapped_column(String(20), default="")
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -148,6 +149,9 @@ class Refund(Base):
     return_tracking: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     urged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    arbitrate_note: Mapped[str] = mapped_column(Text, default="")
+    arbitrated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    arbitrated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     order: Mapped["Order"] = relationship(back_populates="refunds")
 
