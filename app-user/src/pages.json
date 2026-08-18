@@ -28,6 +28,13 @@
       }
     },
     {
+      "path": "pages/activity/detail",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "活动会场"
+      }
+    },
+    {
       "path": "pages/product/detail",
       "style": {
         "navigationStyle": "custom",
@@ -120,6 +127,12 @@
       "path": "pages/user/edit",
       "style": {
         "navigationBarTitleText": "个人信息"
+      }
+    },
+    {
+      "path": "pages/user/coupons",
+      "style": {
+        "navigationBarTitleText": "我的券包"
       }
     },
     {

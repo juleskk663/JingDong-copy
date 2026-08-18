@@ -75,6 +75,14 @@ export const getMerchantList = (params) => api.get('/admin/merchants', { params 
 // ========== 订单管理 ==========
 export const getOrderList = (params) => api.get('/admin/orders', { params })
 
+export const getActivityList = () => api.get('/admin/activities')
+export const getActivityDetail = (id) => api.get(`/admin/activities/${id}`)
+export const getActivityEnrollments = () => api.get('/admin/activities/enrollments')
+export const inviteActivityMerchants = (id, data) =>
+  api.post(`/admin/activities/${id}/invite`, data)
+export const reviewActivityEnrollment = (activityId, enrollmentId, data) =>
+  api.post(`/admin/activities/${activityId}/enrollments/${enrollmentId}/review`, data)
+
 // ========== 官方客服 ==========
 export const getCsSessions = (params) => api.get('/admin/cs/sessions', { params })
 export const getCsSession = (id) => api.get(`/admin/cs/sessions/${id}`)

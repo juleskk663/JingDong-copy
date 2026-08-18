@@ -9,19 +9,47 @@
       </view>
 
       <view class="body" :style="{ paddingTop: navHeight + 'px' }">
-        <view class="cover placeholder">
+        <image
+          v-if="product.cover_url"
+          class="cover"
+          :src="fileUrl(product.cover_url)"
+          mode="aspectFill"
+        />
+        <view v-else class="cover placeholder">
           <text class="ph">暂无更多内容</text>
         </view>
 
+        <view class="price-card">
+          <view class="price-main">
+            <view class="price-num">
+              <text class="p-sym">¥</text>
+              <text class="p-int">{{ splitPrice(product.price).int }}</text>
+              <text class="p-dec">{{ splitPrice(product.price).dec }}</text>
+            </view>
+            <text v-if="product.original_price" class="origin">¥{{ product.original_price }}</text>
+            <view class="price-tags">
+              <text class="sv-tag">极速退款</text>
+              <text class="sv-tag">价保30天</text>
+            </view>
+          </view>
+          <text class="price-sold">已售{{ product.sold || 0 }}件</text>
+        </view>
+
         <view class="card">
-          <text class="price">¥{{ product.price }}</text>
-          <text v-if="product.original_price" class="origin">¥{{ product.original_price }}</text>
           <text class="title">{{ product.title }}</text>
           <text class="desc">{{ product.desc || '暂无更多内容' }}</text>
+          <view class="services">
+            <text class="sv">✓ 七天无理由退换</text>
+            <text class="sv">✓ 包邮</text>
+            <text class="sv">✓ 假一赔十</text>
+          </view>
           <text v-if="product.province" class="ship">发货地：{{ product.province }}</text>
           <view class="shop-row" @tap="goShop">
-            <text class="shop">店铺：{{ product.shop_name || '暂无更多内容' }}</text>
-            <text class="shop-link">进店 ›</text>
+            <view class="shop-left">
+              <text class="shop">店铺：{{ product.shop_name || '暂无更多内容' }}</text>
+              <text v-if="isSelf" class="shop-self">自营</text>
+            </view>
+            <view class="shop-enter">进店逛逛 ›</view>
           </view>
         </view>
 
@@ -136,7 +164,14 @@
             class="other"
             @tap="reload(p.id)"
           >
-            <view class="other-img placeholder"></view>
+            <image
+              v-if="p.cover_url"
+              class="other-img"
+              :src="fileUrl(p.cover_url)"
+              mode="aspectFill"
+              lazy-load
+            />
+            <view v-else class="other-img placeholder"></view>
             <view class="other-info">
               <text class="other-title">{{ p.title }}</text>
               <text class="other-price">¥{{ p.price }}</text>
@@ -199,6 +234,17 @@ const stackedCount = computed(() => Math.max(reviews.value.length - 2, 0))
 function levelText(l) {
   return { good: '好评', mid: '中评', bad: '差评' }[l] || l
 }
+
+function splitPrice(p) {
+  const s = String(p || '0')
+  const dot = s.indexOf('.')
+  if (dot < 0) return { int: s, dec: '' }
+  return { int: s.slice(0, dot), dec: s.slice(dot) }
+}
+
+const isSelf = computed(() =>
+  (product.value?.shop_name || '').includes('京东自营')
+)
 
 function goBack() {
   safeBack()
@@ -390,22 +436,65 @@ onMounted(() => {
   border-radius: 12rpx;
   padding: 24rpx;
 }
-.price {
-  color: #e1251b;
-  font-size: 40rpx;
+.price-card {
+  margin: 16rpx;
+  border-radius: 12rpx;
+  padding: 24rpx;
+  background: linear-gradient(135deg, #e1251b 0%, #ff6034 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.price-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.price-num {
+  display: flex;
+  align-items: baseline;
+  color: #fff;
+}
+.p-sym {
+  font-size: 26rpx;
   font-weight: 700;
 }
-.origin {
-  margin-left: 12rpx;
-  color: #bbb;
+.p-int {
+  font-size: 48rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+.p-dec {
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.price-card .origin {
+  color: rgba(255, 255, 255, 0.8);
   text-decoration: line-through;
   font-size: 24rpx;
 }
+.price-tags {
+  display: flex;
+  gap: 8rpx;
+}
+.sv-tag {
+  font-size: 20rpx;
+  color: #fff;
+  border: 1rpx solid rgba(255, 255, 255, 0.7);
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+}
+.price-sold {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 22rpx;
+}
 .title {
   display: block;
-  margin-top: 12rpx;
+  margin-top: 4rpx;
   font-size: 30rpx;
   font-weight: 600;
+  line-height: 1.4;
 }
 .desc {
   display: block;
@@ -413,9 +502,22 @@ onMounted(() => {
   color: #999;
   font-size: 24rpx;
 }
+.services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 20rpx;
+  margin-top: 16rpx;
+}
+.sv {
+  font-size: 22rpx;
+  color: #e1251b;
+  background: #fff5f4;
+  padding: 6rpx 14rpx;
+  border-radius: 6rpx;
+}
 .ship {
   display: block;
-  margin-top: 12rpx;
+  margin-top: 16rpx;
   color: #666;
   font-size: 24rpx;
 }
@@ -427,13 +529,34 @@ onMounted(() => {
   padding-top: 16rpx;
   border-top: 1rpx solid #f5f5f5;
 }
+.shop-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
 .shop {
   color: #666;
   font-size: 26rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.shop-link {
+.shop-self {
+  flex-shrink: 0;
+  background: #e1251b;
+  color: #fff;
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+}
+.shop-enter {
+  flex-shrink: 0;
   color: #e1251b;
   font-size: 24rpx;
+  border: 1rpx solid #e1251b;
+  border-radius: 26rpx;
+  padding: 8rpx 20rpx;
 }
 .block-title {
   font-size: 28rpx;

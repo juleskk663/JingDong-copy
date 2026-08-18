@@ -84,6 +84,9 @@ def serialize_order(
         has_unreviewed=has_unreviewed,
         refund_status=refund.status if refund else None,
         refund_id=refund.id if refund else None,
+        user_coupon_id=getattr(order, "user_coupon_id", None),
+        coupon_discount=getattr(order, "coupon_discount", 0) or 0,
+        official_discount=getattr(order, "official_discount", 0) or 0,
     ).model_dump(mode="json")
 
 
@@ -122,32 +125,73 @@ def create_order(
         raise HTTPException(status_code=400, detail=fail(400, "请选择商品"))
 
     total = Decimal("0")
-    for product, qty in lines:
-        if product.stock < qty:
-            raise HTTPException(status_code=400, detail=fail(400, f"{product.title} 库存不足"))
-        total += Decimal(product.price) * qty
+    official_discount = Decimal("0")
+    seckill_rows: list[tuple] = []
+    if body.seckill_activity_id:
+        from app.services.seckill import live_seckill_line
+
+        if body.cart_ids:
+            raise HTTPException(status_code=400, detail=fail(400, "秒杀商品请单独下单"))
+        for product, qty in lines:
+            row, origin, sale = live_seckill_line(
+                db, body.seckill_activity_id, product.id, qty
+            )
+            total += sale * qty
+            official_discount += (origin - sale) * qty
+            seckill_rows.append((row, sale, qty))
+            if product.stock < qty:
+                raise HTTPException(status_code=400, detail=fail(400, f"{product.title} 库存不足"))
+    else:
+        for product, qty in lines:
+            if product.stock < qty:
+                raise HTTPException(status_code=400, detail=fail(400, f"{product.title} 库存不足"))
+            total += Decimal(product.price) * qty
+
+    discount = Decimal("0")
+    used_coupon = None
+    if body.user_coupon_id and not body.seckill_activity_id:
+        from app.services.activity import apply_user_coupon
+
+        used_coupon, discount = apply_user_coupon(
+            db,
+            user,
+            body.user_coupon_id,
+            lines,
+        )
+    payable = total - discount
+    if payable < 0:
+        payable = Decimal("0")
 
     order = Order(
         user_id=user.id,
         status="pending_pay",
-        total_amount=total,
+        total_amount=payable,
         address=body.address or "默认地址",
+        user_coupon_id=used_coupon.id if used_coupon else None,
+        coupon_discount=discount,
+        official_discount=official_discount,
     )
     db.add(order)
     db.flush()
+    if used_coupon:
+        used_coupon.used_order_id = order.id
 
+    sale_by_pid = {row.product_id: sale for row, sale, _ in seckill_rows}
     for product, qty in lines:
+        unit = sale_by_pid.get(product.id, product.price)
         db.add(
             OrderItem(
                 order_id=order.id,
                 product_id=product.id,
                 product_title=product.title,
-                price=product.price,
+                price=unit,
                 quantity=qty,
             )
         )
         product.stock -= qty
         product.sold += qty
+    for row, _sale, qty in seckill_rows:
+        row.sold_qty = int(row.sold_qty or 0) + qty
 
     if body.cart_ids:
         db.query(CartItem).filter(
@@ -243,6 +287,9 @@ def pay_order(
     # 严格状态机：支付后进入待发货，由商家在商家后台发货后进入待收货
     order.status = "pending_ship"
     order.paid_at = datetime.utcnow()
+    from app.services.activity import try_advance_newcomer
+
+    try_advance_newcomer(db, user)
     db.commit()
     order = (
         db.query(Order)

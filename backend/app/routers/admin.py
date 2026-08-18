@@ -249,6 +249,7 @@ def get_merchant_list(
         merchant_profile = db.query(Merchant).filter(Merchant.user_id == m.id).first()
         merchant_data.append({
             "id": m.id,
+            "merchant_id": merchant_profile.id if merchant_profile else None,
             "username": m.username,
             "shop_name": merchant_profile.shop_name if merchant_profile else None,
             "contact_phone": merchant_profile.contact_phone if merchant_profile else None,

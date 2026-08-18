@@ -140,6 +140,7 @@ def test_merchant_profile(client, merchant_h):
 def test_product_crud_and_visibility(client, merchant_h):
     resp = client.post(f"{PREFIX}/merchant/products", json={
         "category_id": 1, "title": "新商品", "price": "19.90", "stock": 5,
+        "cover_url": "https://example.com/img.jpg",
     }, headers=merchant_h)
     assert resp.status_code == 200
     pid = resp.json()["data"]["id"]
@@ -151,6 +152,14 @@ def test_product_crud_and_visibility(client, merchant_h):
     client.patch(f"{PREFIX}/merchant/products/{pid}", json={"status": "off_sale"}, headers=merchant_h)
     visible = any(p["id"] == pid for p in client.get(f"{PREFIX}/products?page_size=100").json()["data"]["items"])
     assert not visible, "下架商品不应在用户端可见"
+
+
+def test_product_cover_url_required(client, merchant_h):
+    """新建商品不带封面图应被拒绝（422）：保证主页商品都有图。"""
+    resp = client.post(f"{PREFIX}/merchant/products", json={
+        "category_id": 1, "title": "无图商品", "price": "9.90", "stock": 1,
+    }, headers=merchant_h)
+    assert resp.status_code == 422
 
 
 def test_merchant_cannot_touch_others_product(client, other_merchant_h):

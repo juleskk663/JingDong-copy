@@ -8,6 +8,13 @@ const USER_KEY = 'merchant_user'
 // 开发环境经 vite proxy 转发到 FastAPI（见 vite.config.js）
 const request = axios.create({ baseURL: '/api/v1', timeout: 10000 })
 
+// 图片 URL 归一化：外链原样返回；后端相对路径（/uploads/...）拼代理前缀
+export function fileUrl(u) {
+  if (!u) return ''
+  if (/^https?:\/\//i.test(u)) return u
+  return u.startsWith('/') ? u : `/uploads/${u}`
+}
+
 request.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
@@ -71,4 +78,9 @@ export const api = {
   chats: (params) => request.get('/merchant/chats', { params }),
   chatDetail: (id) => request.get(`/merchant/chats/${id}`),
   chatReply: (id, body) => request.post(`/merchant/chats/${id}/messages`, body),
+
+  activities: () => request.get('/merchant/activities'),
+  activityDetail: (id) => request.get(`/merchant/activities/${id}`),
+  enrollActivity: (id, body) => request.put(`/merchant/activities/${id}/enroll`, body),
+  withdrawActivity: (id) => request.post(`/merchant/activities/${id}/withdraw`),
 }

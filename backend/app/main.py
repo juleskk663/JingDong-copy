@@ -9,8 +9,16 @@ from pathlib import Path
 
 from app.config import settings
 from app.database import Base, engine, SessionLocal, ensure_schema
-from app.seed import seed_if_empty, fill_product_provinces
-from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin, cs, inbox, uploads, realtime
+from app.seed import (
+    seed_if_empty,
+    fill_product_provinces,
+    fill_product_covers,
+    seed_activities,
+    seed_activity_enrollments,
+    upgrade_newcomer_activity,
+    upgrade_hot_activity,
+)
+from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin, cs, inbox, uploads, realtime, search, activity
 from app.templates.reset_password import RESET_PASSWORD_HTML
 
 @asynccontextmanager
@@ -21,6 +29,11 @@ async def lifespan(_: FastAPI):
     try:
         seed_if_empty(db)
         fill_product_provinces(db)
+        fill_product_covers(db)
+        seed_activities(db)
+        seed_activity_enrollments(db)
+        upgrade_newcomer_activity(db)
+        upgrade_hot_activity(db)
     finally:
         db.close()
     yield
@@ -63,6 +76,9 @@ async def unhandled_exception_handler(_: Request, exc: Exception):
 app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(products.router, prefix=settings.api_prefix)
+app.include_router(search.router, prefix=settings.api_prefix)
+app.include_router(activity.router, prefix=settings.api_prefix)
+app.include_router(activity.admin_router, prefix=settings.api_prefix)
 app.include_router(cart.router, prefix=settings.api_prefix)
 app.include_router(orders.router, prefix=settings.api_prefix)
 app.include_router(refunds.router, prefix=settings.api_prefix)

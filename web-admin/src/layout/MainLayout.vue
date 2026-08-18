@@ -35,6 +35,10 @@
           <el-icon><ShoppingCart /></el-icon>
           <span>订单管理</span>
         </el-menu-item>
+        <el-menu-item index="/activities" v-if="hasPermission(['biz_admin', 'tech_admin'])">
+          <el-icon><Present /></el-icon>
+          <span>活动管理</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
 

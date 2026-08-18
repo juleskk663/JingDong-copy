@@ -27,6 +27,7 @@ def serialize_cart_item(item: CartItem) -> dict:
         cover_url=p.cover_url if p else "",
         status=status,
         available=available,
+        category_id=p.category_id if p else 0,
     ).model_dump(mode="json")
 
 

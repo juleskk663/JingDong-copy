@@ -9,6 +9,7 @@ venv/
 dist/
 unpackage/
 *.egg-info/
+.vite/
 
 # 数据库
 *.db

@@ -148,6 +148,7 @@ npm run dev:h5       # http://localhost:8080/
 | `docs/api-convention.md` | 95% | 商家侧接口已列；C 管理接口待补 |
 | `AGENTS.md` | 90% | 四工程结构、完整退款状态机已更新 |
 | SQLite `ensure_schema` 惰性补列 | 100% | users / product_reviews / refunds 新列启动时自动补齐 |
+| 商品封面图（真实图外链 + PIL 兜底） | 100% | `scripts/fetch_product_images.py` 抓百度图直链写入 `app/seed_images.py`（15/15，含反爬 Accept 头踩坑记录）；seed 新品自动带图；`scripts/update_seed_covers.py` 存量迁移；**商家端新建商品图片必填**（外链 URL 或 /uploads 路径，表单带实时预览）；首页/分类/搜索/购物车/详情五处已渲染，`fileUrl()` 兼容外链与本站路径 |
 | `app.services` 包（mail + refunds 超时自动通过 + 实时推送） | 100% | 已解决与 `services.py` 包冲突 |
 | 聊天 WebSocket `GET /api/v1/ws?token=` | 100% | 官方客服 / 店铺客服发消息后推送给在线用户；管理端/商家端同样即时 |
 | Seed（≥3 商家 / 管理员 / ≥10 用户 / ≥30 商品） | 100% | 已满足 |

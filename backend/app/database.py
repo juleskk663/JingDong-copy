@@ -37,6 +37,8 @@ def ensure_schema():
             alters.append("ALTER TABLE users ADD COLUMN birthday VARCHAR(20) DEFAULT ''")
         if "email" not in cols:
             alters.append("ALTER TABLE users ADD COLUMN email VARCHAR(100) DEFAULT ''")
+        if "coins" not in cols:
+            alters.append("ALTER TABLE users ADD COLUMN coins INTEGER DEFAULT 0")
         if alters:
             with engine.begin() as conn:
                 for sql in alters:
@@ -98,3 +100,69 @@ def ensure_schema():
                 conn.execute(
                     text("ALTER TABLE cs_sessions ADD COLUMN hidden_by_user INTEGER DEFAULT 0")
                 )
+
+    if "orders" in tables:
+        ocols = {c["name"] for c in insp.get_columns("orders")}
+        oalters = []
+        if "user_coupon_id" not in ocols:
+            oalters.append("ALTER TABLE orders ADD COLUMN user_coupon_id INTEGER")
+        if "coupon_discount" not in ocols:
+            oalters.append(
+                "ALTER TABLE orders ADD COLUMN coupon_discount NUMERIC(10, 2) DEFAULT 0"
+            )
+        if "official_discount" not in ocols:
+            oalters.append(
+                "ALTER TABLE orders ADD COLUMN official_discount NUMERIC(10, 2) DEFAULT 0"
+            )
+        if oalters:
+            with engine.begin() as conn:
+                for sql in oalters:
+                    conn.execute(text(sql))
+
+    if "activity_coupons" in tables:
+        acols = {c["name"] for c in insp.get_columns("activity_coupons")}
+        aalters = []
+        if "stage" not in acols:
+            aalters.append("ALTER TABLE activity_coupons ADD COLUMN stage INTEGER DEFAULT 0")
+        if "valid_hours" not in acols:
+            aalters.append(
+                "ALTER TABLE activity_coupons ADD COLUMN valid_hours INTEGER DEFAULT 168"
+            )
+        if aalters:
+            with engine.begin() as conn:
+                for sql in aalters:
+                    conn.execute(text(sql))
+
+    if "user_coupons" in tables:
+        ucols = {c["name"] for c in insp.get_columns("user_coupons")}
+        if "expires_at" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE user_coupons ADD COLUMN expires_at DATETIME"))
+
+    if "activity_enrollment_products" in tables:
+        ecols = {c["name"] for c in insp.get_columns("activity_enrollment_products")}
+        ealters = []
+        if "seckill_price" not in ecols:
+            ealters.append(
+                "ALTER TABLE activity_enrollment_products ADD COLUMN seckill_price NUMERIC(10, 2) DEFAULT 0"
+            )
+        if "quota" not in ecols:
+            ealters.append(
+                "ALTER TABLE activity_enrollment_products ADD COLUMN quota INTEGER DEFAULT 0"
+            )
+        if "sold_qty" not in ecols:
+            ealters.append(
+                "ALTER TABLE activity_enrollment_products ADD COLUMN sold_qty INTEGER DEFAULT 0"
+            )
+        if "slots" not in ecols:
+            ealters.append(
+                "ALTER TABLE activity_enrollment_products ADD COLUMN slots VARCHAR(40) DEFAULT ''"
+            )
+        if "biz_date" not in ecols:
+            ealters.append(
+                "ALTER TABLE activity_enrollment_products ADD COLUMN biz_date VARCHAR(10) DEFAULT ''"
+            )
+        if ealters:
+            with engine.begin() as conn:
+                for sql in ealters:
+                    conn.execute(text(sql))

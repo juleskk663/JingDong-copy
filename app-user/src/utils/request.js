@@ -106,8 +106,29 @@ export const api = {
       url: '/products',
       data: params,
     }),
+  productsRecommend: (params = {}) =>
+    request({
+      url: '/products/recommend',
+      data: params,
+    }),
+  activities: () => request({ url: '/activities' }),
+  activityDetail: (id, params = {}) =>
+    request({ url: `/activities/${id}`, data: params }),
+  activityCheckin: (id) =>
+    request({ url: `/activities/${id}/checkin`, method: 'POST' }),
+  activityClaim: (id, couponId) =>
+    request({ url: `/activities/${id}/coupons/${couponId}/claim`, method: 'POST' }),
+  activityNewcomerClaim: (id) =>
+    request({ url: `/activities/${id}/newcomer/claim`, method: 'POST' }),
+  activityProducts: (id, params = {}) =>
+    request({ url: `/activities/${id}/products`, data: params }),
+  activityRemind: (id, data) =>
+    request({ url: `/activities/${id}/remind`, method: 'POST', data }),
+  myCoupons: (params = {}) => request({ url: '/users/me/coupons', data: params }),
+  searchLog: (data) => request({ url: '/search/logs', method: 'POST', data }),
   productDetail: (id) => request({ url: `/products/${id}` }),
   merchantDetail: (id) => request({ url: `/merchants/${id}` }),
+  merchants: (params = {}) => request({ url: '/merchants', data: params }),
   merchantProducts: (id, params = {}) =>
     request({ url: `/merchants/${id}/products`, data: params }),
   productReviews: (id, params = {}) =>
@@ -151,6 +172,11 @@ export const api = {
     request({ url: `/inbox/interactions/${id}`, method: 'DELETE' }),
   inboxReplyInteract: (id, data) =>
     request({ url: `/inbox/interactions/${id}/reply`, method: 'POST', data }),
+  inboxReminders: (params = {}) => request({ url: '/inbox/reminders', data: params }),
+  inboxReadReminder: (id) =>
+    request({ url: `/inbox/reminders/${id}/read`, method: 'POST' }),
+  inboxDeleteReminder: (id) =>
+    request({ url: `/inbox/reminders/${id}`, method: 'DELETE' }),
   reviewLike: (productId, reviewId) =>
     request({ url: `/products/${productId}/reviews/${reviewId}/like`, method: 'POST' }),
   reviewComment: (productId, reviewId, data) =>
