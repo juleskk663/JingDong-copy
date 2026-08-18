@@ -139,7 +139,7 @@ function goActivity(id) {
 
 function goCategory(id) {
   if (id) uni.setStorageSync('jump_cat_id', id)
-  uni.switchTab({ url: '/pages/category/index' })
+  uni.reLaunch({ url: '/pages/category/index' })
 }
 
 function goDetail(id) {

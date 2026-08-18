@@ -1,17 +1,11 @@
 <template>
   <view class="page">
-    <view class="nav" :style="{ paddingTop: statusBarHeight + 'px' }">
-      <text class="nav-title">消息</text>
-    </view>
+    <view class="top" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="nav">
+        <text class="nav-title">消息</text>
+      </view>
 
-    <view v-if="!loggedIn" class="guest" :style="{ paddingTop: navPad + 'px' }">
-      <text class="guest-title">登录后查看消息</text>
-      <text class="guest-sub">与商家沟通、查看评价互动</text>
-      <view class="guest-btn" @tap="goLogin">去登录</view>
-    </view>
-
-    <template v-else>
-      <view class="cats" :style="{ paddingTop: navPad + 'px' }">
+      <view v-if="loggedIn" class="cats">
         <view
           v-for="c in cats"
           :key="c.key"
@@ -26,7 +20,15 @@
           <view v-if="c.key === 'remind' && unread.remind" class="dot">{{ unread.remind }}</view>
         </view>
       </view>
+    </view>
 
+    <view v-if="!loggedIn" class="guest">
+      <text class="guest-title">登录后查看消息</text>
+      <text class="guest-sub">与商家沟通、查看评价互动</text>
+      <view class="guest-btn" @tap="goLogin">去登录</view>
+    </view>
+
+    <template v-else>
       <scroll-view v-if="tab === 'chat'" class="list" scroll-y>
         <view v-if="!conversations.length" class="empty">暂无会话</view>
         <view
@@ -126,7 +128,6 @@ import { api, getToken } from '../../utils/request.js'
 import { subscribeRealtime } from '../../utils/realtime.js'
 
 const statusBarHeight = ref(20)
-const navPad = ref(88)
 const loggedIn = ref(false)
 const tab = ref('chat')
 const conversations = ref([])
@@ -333,8 +334,7 @@ async function load() {
 
 onShow(() => {
   const sys = uni.getSystemInfoSync()
-  statusBarHeight.value = sys.statusBarHeight || 20
-  navPad.value = (sys.statusBarHeight || 20) + 44
+  statusBarHeight.value = sys.statusBarHeight || 0
   load()
   if (stopRealtime) stopRealtime()
   stopRealtime = subscribeRealtime((ev) => {
@@ -363,10 +363,9 @@ onUnload(() => {
   background: #f5f5f5;
   padding-bottom: 120rpx;
 }
-.nav {
-  position: fixed;
-  left: 0;
-  right: 0;
+.top {
+  position: sticky;
+  top: 0;
   z-index: 20;
   background: #fff;
 }
@@ -444,7 +443,7 @@ onUnload(() => {
   font-size: 18rpx;
 }
 .list {
-  height: calc(100vh - 280rpx);
+  height: calc(100vh - 360rpx);
 }
 .empty {
   text-align: center;

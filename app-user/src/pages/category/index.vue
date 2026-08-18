@@ -46,10 +46,25 @@ import { api, fileUrl } from '../../utils/request.js'
 const categories = ref([])
 const products = ref([])
 const activeId = ref(null)
+const pendingCatId = ref(null)
+
+function applyJump() {
+  const id = pendingCatId.value
+  if (!id || !categories.value.length) return
+  const exists = categories.value.some((c) => c.id === id)
+  pendingCatId.value = null
+  if (!exists) return
+  activeId.value = id
+  loadProducts()
+}
 
 async function loadCats() {
   const res = await api.categories()
   categories.value = res.data || []
+  if (pendingCatId.value) {
+    applyJump()
+    return
+  }
   if (categories.value.length) {
     activeId.value = categories.value[0].id
     await loadProducts()
@@ -74,15 +89,13 @@ function goDetail(id) {
   uni.navigateTo({ url: `/pages/product/detail?id=${id}` })
 }
 
-// 首页金刚区入口：switchTab 无法带参数，用 storage 传递目标分类
+// 首页金刚区入口：自定义 TabBar 用 reLaunch，用 storage 传递目标分类
 onShow(() => {
-  const jump = uni.getStorageSync('jump_cat_id')
+  const jump = Number(uni.getStorageSync('jump_cat_id') || 0)
   if (jump) {
     uni.removeStorageSync('jump_cat_id')
-    if (categories.value.length) {
-      activeId.value = jump
-      loadProducts()
-    }
+    pendingCatId.value = jump
+    applyJump()
   }
 })
 
