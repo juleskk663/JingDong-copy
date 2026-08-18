@@ -248,7 +248,7 @@ class MerchantProductIn(BaseModel):
     price: Decimal = Field(gt=0)
     original_price: Optional[Decimal] = None
     stock: int = Field(ge=0)
-    cover_url: str = ""
+    cover_url: str = Field(min_length=1, max_length=500)  # 封面图必填：外链 URL 或 /uploads 路径
     province: str = Field(default="", max_length=20)
 
 

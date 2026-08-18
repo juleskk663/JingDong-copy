@@ -14,7 +14,20 @@
 
       <el-table v-loading="loading" :data="rows" border stripe>
         <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="title" label="商品标题" min-width="220" show-overflow-tooltip />
+        <el-table-column label="封面" width="86">
+          <template #default="{ row }">
+            <el-image
+              v-if="row.cover_url"
+              :src="fileUrl(row.cover_url)"
+              :preview-src-list="[fileUrl(row.cover_url)]"
+              preview-teleported
+              fit="cover"
+              class="thumb"
+            />
+            <div v-else class="thumb thumb-empty">无图</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="商品标题" min-width="200" show-overflow-tooltip />
         <el-table-column label="价格" width="110">
           <template #default="{ row }">
             <span class="price">¥{{ row.price }}</span>
@@ -76,8 +89,35 @@
             <el-option v-for="p in PROVINCES" :key="p" :label="p" :value="p" />
           </el-select>
         </el-form-item>
-        <el-form-item label="封面图">
-          <el-input v-model="editForm.cover_url" placeholder="图片 URL（可空，用占位图）" />
+        <el-form-item label="封面图" prop="cover_url">
+          <div class="cover-edit">
+            <el-input v-model="editForm.cover_url"
+              placeholder="必填：图片外链 URL（https://...）或本站上传路径（/uploads/...）">
+              <template #append>
+                <el-image
+                  v-if="editForm.cover_url"
+                  :src="fileUrl(editForm.cover_url)"
+                  fit="cover"
+                  class="mini-preview"
+                >
+                  <template #error>
+                    <span class="mini-error">无法加载</span>
+                  </template>
+                </el-image>
+              </template>
+            </el-input>
+            <el-image
+              v-if="editForm.cover_url"
+              :src="fileUrl(editForm.cover_url)"
+              fit="contain"
+              class="big-preview"
+            >
+              <template #error>
+                <div class="big-error">图片加载失败，请检查 URL 是否可访问</div>
+              </template>
+            </el-image>
+            <div class="cover-tip">用户端将以方形裁切展示（aspectFill），建议正方形图片</div>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -92,7 +132,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
-import { api } from '../api'
+import { api, fileUrl } from '../api'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -120,6 +160,18 @@ const editRules = {
   price: [{ required: true, message: '请输入价格', trigger: 'blur' }],
   stock: [{ required: true, message: '请输入库存', trigger: 'blur' }],
   province: [{ required: true, message: '请选择发货地', trigger: 'change' }],
+  cover_url: [
+    { required: true, message: '封面图必填：填写图片 URL 或本站上传路径', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        const v = (value || '').trim()
+        if (!v) return callback()
+        if (/^https?:\/\/\S+$/i.test(v) || v.startsWith('/uploads/')) return callback()
+        callback(new Error('须为 http(s) 外链或 /uploads/ 开头的本站路径'))
+      },
+      trigger: 'blur',
+    },
+  ],
 }
 
 async function load(page) {
@@ -207,4 +259,22 @@ onMounted(async () => {
 .orig { color: #909399; font-size: 12px; }
 .low-stock { color: #e6a23c; font-weight: 600; }
 .pager { margin-top: 16px; justify-content: flex-end; }
+.thumb { width: 56px; height: 56px; border-radius: 4px; display: block; }
+.thumb-empty {
+  background: #f5f7fa; color: #c0c4cc; font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+.cover-edit { width: 100%; }
+.mini-preview { width: 40px; height: 40px; border-radius: 4px; }
+.mini-error { font-size: 10px; color: #f56c6c; }
+.big-preview {
+  width: 100%; height: 180px; margin-top: 8px;
+  border-radius: 6px; background: #f5f7fa;
+  border: 1px dashed #dcdfe6;
+}
+.big-error {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  color: #f56c6c; font-size: 13px; text-align: center; padding: 0 12px;
+}
+.cover-tip { color: #909399; font-size: 12px; margin-top: 6px; }
 </style>

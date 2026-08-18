@@ -19,7 +19,13 @@
           :class="{ on: item.checked, disabled: !item.available }"
           @tap="toggleItem(item)"
         />
-        <view class="img placeholder">
+        <view class="img" :class="{ placeholder: !item.cover_url }">
+          <image
+            v-if="item.cover_url"
+            class="img-fill"
+            :src="fileUrl(item.cover_url)"
+            mode="aspectFill"
+          />
           <view v-if="!item.available" class="invalid-mask">失效</view>
         </view>
         <view class="info">
@@ -62,7 +68,7 @@
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '../../components/TabBar.vue'
-import { api, getToken } from '../../utils/request.js'
+import { api, getToken, fileUrl } from '../../utils/request.js'
 
 const items = ref([])
 const loggedIn = ref(false)
@@ -224,6 +230,11 @@ onShow(load)
   height: 140rpx;
   border-radius: 8rpx;
   overflow: hidden;
+}
+.img-fill {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .placeholder {
   background: #ececec;

@@ -24,7 +24,14 @@
         class="product-item"
         @tap="goDetail(item.id)"
       >
-        <view class="product-img placeholder"></view>
+        <image
+          v-if="item.cover_url"
+          class="product-img"
+          :src="fileUrl(item.cover_url)"
+          mode="aspectFill"
+          lazy-load
+        />
+        <view v-else class="product-img placeholder"></view>
         <view class="product-info">
           <text class="product-title">{{ item.title }}</text>
           <text v-if="item.desc" class="product-desc">{{ item.desc }}</text>
@@ -80,7 +87,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { api } from '../../utils/request.js'
+import { api, fileUrl } from '../../utils/request.js'
 import { safeBack } from '../../utils/nav.js'
 import { addSearchHistory } from '../../utils/search.js'
 

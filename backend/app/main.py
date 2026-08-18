@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.database import Base, engine, SessionLocal, ensure_schema
-from app.seed import seed_if_empty, fill_product_provinces
+from app.seed import seed_if_empty, fill_product_provinces, fill_product_covers
 from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin, cs, inbox, uploads, realtime
 from app.templates.reset_password import RESET_PASSWORD_HTML
 
@@ -21,6 +21,7 @@ async def lifespan(_: FastAPI):
     try:
         seed_if_empty(db)
         fill_product_provinces(db)
+        fill_product_covers(db)
     finally:
         db.close()
     yield
