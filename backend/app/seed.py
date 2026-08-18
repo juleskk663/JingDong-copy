@@ -115,7 +115,7 @@ def seed_if_empty(db: Session) -> None:
                 price=Decimal(price),
                 original_price=Decimal(original),
                 stock=100 + idx,
-                cover_url="",
+                cover_url=seed_cover_url(idx),
                 status="on_sale",
                 sold=10 + idx * 3,
                 province=provinces[idx % len(provinces)],
@@ -123,6 +123,21 @@ def seed_if_empty(db: Session) -> None:
         )
 
     db.commit()
+
+
+def seed_cover_url(idx: int) -> str:
+    """商品封面图 URL：优先真实图直链（seed_images，百度图源），坑位为空时回退 PIL 本地图。
+
+    图片规则：
+    - app/seed_images.py 的 SEED_IMAGE_URLS[idx % 15]（scripts/fetch_product_images.py 抓取）
+    - 兜底 /uploads/seed_pXX.jpg（scripts/gen_product_images.py 生成）
+    """
+    from app.seed_images import SEED_IMAGE_URLS
+
+    remote = SEED_IMAGE_URLS.get(idx % len(PRODUCT_SEED))
+    if remote:
+        return remote
+    return f"/uploads/seed_p{idx % len(PRODUCT_SEED) + 1:02d}.jpg"
 
 
 def fill_product_provinces(db: Session) -> None:
@@ -585,3 +600,19 @@ def upgrade_hot_activity(db: Session) -> None:
             db.flush()
         _fill_hot_enrollment(db, e, m01, now)
     db.commit()
+
+
+def fill_product_covers(db: Session) -> None:
+    """已有库为商品补封面图（仅覆盖空值，保留商家自行上传的图）。
+
+    图片由 scripts/gen_product_images.py 生成，规则见 seed_cover_url。
+    """
+    rows = db.query(Product).order_by(Product.id.asc()).all()
+    changed = False
+    for i, p in enumerate(rows):
+        if p.cover_url:
+            continue
+        p.cover_url = seed_cover_url(i)
+        changed = True
+    if changed:
+        db.commit()

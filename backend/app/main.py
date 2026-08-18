@@ -9,7 +9,15 @@ from pathlib import Path
 
 from app.config import settings
 from app.database import Base, engine, SessionLocal, ensure_schema
-from app.seed import seed_if_empty, fill_product_provinces, seed_activities, seed_activity_enrollments, upgrade_newcomer_activity, upgrade_hot_activity
+from app.seed import (
+    seed_if_empty,
+    fill_product_provinces,
+    fill_product_covers,
+    seed_activities,
+    seed_activity_enrollments,
+    upgrade_newcomer_activity,
+    upgrade_hot_activity,
+)
 from app.routers import health, auth, products, cart, orders, refunds, users, addresses, merchants, merchant, admin, cs, inbox, uploads, realtime, search, activity
 from app.templates.reset_password import RESET_PASSWORD_HTML
 
@@ -21,6 +29,7 @@ async def lifespan(_: FastAPI):
     try:
         seed_if_empty(db)
         fill_product_provinces(db)
+        fill_product_covers(db)
         seed_activities(db)
         seed_activity_enrollments(db)
         upgrade_newcomer_activity(db)

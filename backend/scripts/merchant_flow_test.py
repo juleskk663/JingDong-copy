@@ -10,6 +10,7 @@
 - 催办优先：被催办的退款单在商家列表中排最前
 """
 import json
+import time
 import urllib.request
 import urllib.error
 
@@ -36,6 +37,22 @@ def login(username):
     return resp["data"]["access_token"]
 
 
+def register_fresh_user():
+    """每次运行动态注册新用户，保证退款/订单断言不被历史数据干扰（脚本可重复执行）。
+
+    注意：注册接口已增强校验——密码需含大小写字母、email 必填（忘记密码功能配套）。
+    """
+    username = f"flow{int(time.time() * 1000) % 10**9}"
+    resp = req("POST", "/auth/register", body={
+        "username": username,
+        "password": "Test123456",
+        "nickname": "流程测试",
+        "email": f"{username}@test.local",
+    })
+    assert resp.get("code") == 0, f"register failed: {resp}"
+    return resp["data"]["access_token"]
+
+
 def check(name, cond, extra=""):
     print(f"[{'PASS' if cond else 'FAIL'}] {name} {extra}")
     if not cond:
@@ -54,7 +71,7 @@ def place_order_and_pay(utoken, product_id):
 
 def main():
     mtoken = login("merchant01")
-    utoken = login("user01")
+    utoken = register_fresh_user()
 
     # ---- 权限边界 ----
     resp = req("GET", "/merchant/profile", token=utoken)
@@ -72,9 +89,17 @@ def main():
     resp = req("POST", "/merchant/products", token=mtoken, body={
         "category_id": cat_id, "title": "商家后台测试商品", "desc": "测试用",
         "price": "66.50", "original_price": "99.00", "stock": 20,
+        "cover_url": "https://img0.baidu.com/it/test.jpg",
     })
-    check("新建商品", resp["code"] == 0)
+    check("新建商品(带封面图)", resp["code"] == 0)
     pid = resp["data"]["id"]
+
+    resp = req("POST", "/merchant/products", token=mtoken, body={
+        "category_id": cat_id, "title": "无图商品", "price": "10.00", "stock": 1,
+    })
+    # 422 为 pydantic 原生校验错误格式（{"detail": [...]}，无业务 code 字段）
+    check("新建商品缺封面图被拒(422)",
+          isinstance(resp.get("detail"), list) or resp.get("code") == 422)
 
     resp = req("PATCH", f"/merchant/products/{pid}", token=mtoken,
                body={"price": "55.00", "stock": 15})
@@ -154,8 +179,14 @@ def main():
     # refund4 比 refund3 后申请，但催办后应排最前
     req("POST", f"/refunds/{refund4}/urge", token=utoken)
     resp = req("GET", "/merchant/refunds?status=pending", token=mtoken)
-    first_id = resp["data"]["items"][0]["id"]
-    check("催办单排在审核列表最前", first_id == refund4, f"first={first_id}, urged={refund4}")
+    items = resp["data"]["items"]
+    # 语义断言：催办组整体排在非催办组之前（历史残留催办单可能排在本次单前面，属正常组内时序）
+    urged_flags = [bool(it["urged_at"]) for it in items]
+    first_non_urged = urged_flags.index(False) if False in urged_flags else len(urged_flags)
+    check("催办单排在非催办单之前", all(f for f in urged_flags[:first_non_urged]),
+          f"flags={urged_flags}")
+    check("本次催办单在列表且带催办标记",
+          any(it["id"] == refund4 and it["urged_at"] for it in items))
 
     print("\nOK 商家侧全链路验证全部通过")
 

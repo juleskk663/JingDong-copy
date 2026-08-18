@@ -17,7 +17,14 @@
           class="item"
           @tap="goDetail(p.id)"
         >
-          <view class="img placeholder"></view>
+          <image
+            v-if="p.cover_url"
+            class="img"
+            :src="fileUrl(p.cover_url)"
+            mode="aspectFill"
+            lazy-load
+          />
+          <view v-else class="img placeholder"></view>
           <view class="info">
             <text class="title">{{ p.title }}</text>
             <text class="price">¥{{ p.price }}</text>
@@ -32,8 +39,9 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import TabBar from '../../components/TabBar.vue'
-import { api } from '../../utils/request.js'
+import { api, fileUrl } from '../../utils/request.js'
 
 const categories = ref([])
 const products = ref([])
@@ -65,6 +73,18 @@ function selectCat(id) {
 function goDetail(id) {
   uni.navigateTo({ url: `/pages/product/detail?id=${id}` })
 }
+
+// 首页金刚区入口：switchTab 无法带参数，用 storage 传递目标分类
+onShow(() => {
+  const jump = uni.getStorageSync('jump_cat_id')
+  if (jump) {
+    uni.removeStorageSync('jump_cat_id')
+    if (categories.value.length) {
+      activeId.value = jump
+      loadProducts()
+    }
+  }
+})
 
 onMounted(loadCats)
 </script>

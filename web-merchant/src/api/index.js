@@ -8,6 +8,13 @@ const USER_KEY = 'merchant_user'
 // 开发环境经 vite proxy 转发到 FastAPI（见 vite.config.js）
 const request = axios.create({ baseURL: '/api/v1', timeout: 10000 })
 
+// 图片 URL 归一化：外链原样返回；后端相对路径（/uploads/...）拼代理前缀
+export function fileUrl(u) {
+  if (!u) return ''
+  if (/^https?:\/\//i.test(u)) return u
+  return u.startsWith('/') ? u : `/uploads/${u}`
+}
+
 request.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
