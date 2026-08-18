@@ -88,6 +88,44 @@ def get_merchant(merchant_id: int, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/merchants")
+def list_merchants(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    keyword: str | None = None,
+    db: Session = Depends(get_db),
+):
+    q = db.query(Merchant).filter(Merchant.status == "active")
+    if keyword and keyword.strip():
+        q = q.filter(Merchant.shop_name.contains(keyword.strip()))
+    total = q.count()
+    rows = (
+        q.order_by(Merchant.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    items = []
+    for m in rows:
+        stats = merchant_stats(db, m.id)
+        items.append(
+            MerchantOut(
+                id=m.id,
+                shop_name=m.shop_name,
+                status=m.status,
+                **stats,
+            ).model_dump(mode="json")
+        )
+    return ok(
+        {
+            "items": items,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )
+
+
 @router.get("/merchants/{merchant_id}/products")
 def merchant_products(
     merchant_id: int,

@@ -7,7 +7,7 @@
           <input
             v-model="keyword"
             class="search-input"
-            placeholder="搜索商品"
+            :placeholder="searchType === 'merchant' ? '搜索店铺' : '搜索商品'"
             confirm-type="search"
             focus
             placeholder-class="ph"
@@ -15,6 +15,18 @@
           />
         </view>
         <view class="search-btn" @tap="doSearch">搜索</view>
+      </view>
+      <view class="type-tabs">
+        <view
+          class="type-tab"
+          :class="{ active: searchType === 'product' }"
+          @tap="searchType = 'product'"
+        >商品</view>
+        <view
+          class="type-tab"
+          :class="{ active: searchType === 'merchant' }"
+          @tap="searchType = 'merchant'"
+        >店铺</view>
       </view>
     </view>
 
@@ -58,6 +70,7 @@ import { safeBack } from '../../utils/nav.js'
 import { getSearchHistory, addSearchHistory, clearSearchHistory } from '../../utils/search.js'
 
 const keyword = ref('')
+const searchType = ref('product')
 const history = ref([])
 const suggests = ref([])
 
@@ -93,7 +106,9 @@ function doSearch(text) {
   keyword.value = k
   addSearchHistory(k)
   loadHistory()
-  uni.navigateTo({ url: `/pages/search/result?keyword=${encodeURIComponent(k)}` })
+  uni.navigateTo({
+    url: `/pages/search/result?keyword=${encodeURIComponent(k)}&type=${searchType.value}`,
+  })
 }
 
 function clearHistory() {
@@ -130,7 +145,26 @@ onShow(() => {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  padding: 12rpx 20rpx 16rpx;
+  padding: 12rpx 20rpx 8rpx;
+}
+.type-tabs {
+  display: flex;
+  gap: 16rpx;
+  padding: 0 20rpx 16rpx;
+}
+.type-tab {
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 24rpx;
+  border-radius: 26rpx;
+  background: #f5f5f5;
+  color: #666;
+  font-size: 24rpx;
+}
+.type-tab.active {
+  background: #fff5f4;
+  color: #e1251b;
+  border: 1rpx solid #e1251b;
 }
 .back {
   width: 48rpx;

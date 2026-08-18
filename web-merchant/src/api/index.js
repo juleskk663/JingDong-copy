@@ -71,4 +71,9 @@ export const api = {
   chats: (params) => request.get('/merchant/chats', { params }),
   chatDetail: (id) => request.get(`/merchant/chats/${id}`),
   chatReply: (id, body) => request.post(`/merchant/chats/${id}/messages`, body),
+
+  activities: () => request.get('/merchant/activities'),
+  activityDetail: (id) => request.get(`/merchant/activities/${id}`),
+  enrollActivity: (id, body) => request.put(`/merchant/activities/${id}/enroll`, body),
+  withdrawActivity: (id) => request.post(`/merchant/activities/${id}/withdraw`),
 }

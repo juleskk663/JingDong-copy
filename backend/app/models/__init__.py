@@ -27,6 +27,7 @@ class User(Base):
     gender: Mapped[str] = mapped_column(String(20), default="secret")  # male/female/secret
     birthday: Mapped[str] = mapped_column(String(20), default="")  # YYYY-MM-DD
     email: Mapped[str] = mapped_column(String(100), default="")
+    coins: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     merchant: Mapped["Merchant | None"] = relationship(back_populates="user", uselist=False)
@@ -118,6 +119,9 @@ class Order(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    user_coupon_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    coupon_discount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    official_discount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
     refunds: Mapped[list["Refund"]] = relationship(back_populates="order")
@@ -300,6 +304,19 @@ class ReviewAppend(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class SearchLog(Base):
+    """用户搜索关键词记录，用于首页个性化推荐。"""
+
+    __tablename__ = "search_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    keyword: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+    user: Mapped["User"] = relationship()
+
+
 class ReviewNotify(Base):
     """评价互动通知：点赞 / 评论 / 回复，发给被互动的用户。"""
 
@@ -318,4 +335,212 @@ class ReviewNotify(Base):
 
     actor: Mapped["User"] = relationship(foreign_keys=[actor_id])
     review: Mapped["ProductReview"] = relationship()
+
+
+class Activity(Base):
+    __tablename__ = "activities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(80))
+    subtitle: Mapped[str] = mapped_column(String(120), default="")
+    cover_url: Mapped[str] = mapped_column(String(500), default="")
+    theme: Mapped[str] = mapped_column(String(20), default="signin")
+    status: Mapped[str] = mapped_column(String(20), default="online")
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    coupons: Mapped[list["ActivityCoupon"]] = relationship(back_populates="activity")
+
+
+class ActivityCoupon(Base):
+    __tablename__ = "activity_coupons"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activities.id"), index=True)
+    name: Mapped[str] = mapped_column(String(50))
+    kind: Mapped[str] = mapped_column(String(20), default="full_reduce")  # full_reduce / no_threshold / hot
+    min_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    coin_cost: Mapped[int] = mapped_column(Integer, default=0)
+    stock_per_hour: Mapped[int] = mapped_column(Integer, default=10)
+    category_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    stage: Mapped[int] = mapped_column(Integer, default=0)  # 0=普通；1/2/3=新人阶段
+    valid_hours: Mapped[int] = mapped_column(Integer, default=168)  # 领取后有效小时
+
+    activity: Mapped["Activity"] = relationship(back_populates="coupons")
+
+
+class CheckInLog(Base):
+    __tablename__ = "checkin_logs"
+    __table_args__ = (UniqueConstraint("user_id", "check_date", name="uq_checkin_user_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    check_date: Mapped[str] = mapped_column(String(10), index=True)  # YYYY-MM-DD
+    coins: Mapped[int] = mapped_column(Integer, default=0)
+    consecutive: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class UserCoupon(Base):
+    __tablename__ = "user_coupons"
+    __table_args__ = (
+        UniqueConstraint("user_id", "coupon_id", "hour_key", name="uq_user_coupon_hour"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    coupon_id: Mapped[int] = mapped_column(ForeignKey("activity_coupons.id"), index=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activities.id"), index=True)
+    name: Mapped[str] = mapped_column(String(50), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="full_reduce")
+    min_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    category_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hour_key: Mapped[str] = mapped_column(String(20), default="")
+    status: Mapped[str] = mapped_column(String(20), default="unused")  # unused / used / expired
+    used_order_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    coupon: Mapped["ActivityCoupon"] = relationship()
+    activity: Mapped["Activity"] = relationship()
+
+
+class NewcomerProgress(Base):
+    """新人三阶段进度：每个阶段 24h 内需支付成功，否则停发后续券。"""
+
+    __tablename__ = "newcomer_progress"
+    __table_args__ = (
+        UniqueConstraint("user_id", "activity_id", name="uq_newcomer_user_activity"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activities.id"), index=True)
+    current_stage: Mapped[int] = mapped_column(Integer, default=1)
+    paid_orders: Mapped[int] = mapped_column(Integer, default=0)
+    stopped: Mapped[int] = mapped_column(Integer, default=0)
+    stage_started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ActivityEnrollment(Base):
+    """平台邀请商家参与活动；商家提交选品/用券后待审核。"""
+
+    __tablename__ = "activity_enrollments"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "merchant_id", name="uq_activity_merchant"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activities.id"), index=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="invited")  # invited/pending/approved/rejected/withdrawn
+    review_note: Mapped[str] = mapped_column(String(200), default="")
+    invited_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    activity: Mapped["Activity"] = relationship()
+    merchant: Mapped["Merchant"] = relationship()
+    products: Mapped[list["ActivityEnrollmentProduct"]] = relationship(
+        back_populates="enrollment", cascade="all, delete-orphan"
+    )
+    coupons: Mapped[list["ActivityEnrollmentCoupon"]] = relationship(
+        back_populates="enrollment", cascade="all, delete-orphan"
+    )
+    product_coupons: Mapped[list["ActivityEnrollmentProductCoupon"]] = relationship(
+        back_populates="enrollment", cascade="all, delete-orphan"
+    )
+
+
+class ActivityEnrollmentProduct(Base):
+    __tablename__ = "activity_enrollment_products"
+    __table_args__ = (
+        UniqueConstraint("enrollment_id", "product_id", name="uq_enroll_product"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enrollment_id: Mapped[int] = mapped_column(ForeignKey("activity_enrollments.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    seckill_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    quota: Mapped[int] = mapped_column(Integer, default=0)
+    sold_qty: Mapped[int] = mapped_column(Integer, default=0)
+    slots: Mapped[str] = mapped_column(String(40), default="")  # morning,noon,evening
+    biz_date: Mapped[str] = mapped_column(String(10), default="")  # YYYY-MM-DD 东八区
+
+    enrollment: Mapped["ActivityEnrollment"] = relationship(back_populates="products")
+    product: Mapped["Product"] = relationship()
+
+
+class ActivityEnrollmentCoupon(Base):
+    __tablename__ = "activity_enrollment_coupons"
+    __table_args__ = (
+        UniqueConstraint("enrollment_id", "coupon_id", name="uq_enroll_coupon"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enrollment_id: Mapped[int] = mapped_column(ForeignKey("activity_enrollments.id"), index=True)
+    coupon_id: Mapped[int] = mapped_column(ForeignKey("activity_coupons.id"), index=True)
+
+    enrollment: Mapped["ActivityEnrollment"] = relationship(back_populates="coupons")
+    coupon: Mapped["ActivityCoupon"] = relationship()
+
+
+class ActivityEnrollmentProductCoupon(Base):
+    """单个商品可选的活动券（不再全店统一）。"""
+
+    __tablename__ = "activity_enrollment_product_coupons"
+    __table_args__ = (
+        UniqueConstraint(
+            "enrollment_id", "product_id", "coupon_id", name="uq_enroll_prod_coupon"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enrollment_id: Mapped[int] = mapped_column(ForeignKey("activity_enrollments.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    coupon_id: Mapped[int] = mapped_column(ForeignKey("activity_coupons.id"), index=True)
+
+    enrollment: Mapped["ActivityEnrollment"] = relationship(back_populates="product_coupons")
+
+
+class SeckillReminder(Base):
+    """用户预约某场秒杀开抢提醒。"""
+
+    __tablename__ = "seckill_reminders"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "product_id", "slot", "biz_date", name="uq_seckill_remind"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activities.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    slot: Mapped[str] = mapped_column(String(20), default="morning")
+    biz_date: Mapped[str] = mapped_column(String(10), default="")
+    notified: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ActivityNotify(Base):
+    """活动提醒（秒杀开抢），展示在消息中心「提醒」。"""
+
+    __tablename__ = "activity_notifies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    activity_id: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(30), default="seckill_remind")
+    title: Mapped[str] = mapped_column(String(80), default="限时秒杀")
+    preview: Mapped[str] = mapped_column(String(200), default="")
+    is_read: Mapped[int] = mapped_column(Integer, default=0)
+    hidden: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 

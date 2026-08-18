@@ -23,6 +23,7 @@
           <text class="cat-name">{{ c.name }}</text>
           <view v-if="c.key === 'chat' && unread.chat" class="dot">{{ unread.chat }}</view>
           <view v-if="c.key === 'interact' && unread.interact" class="dot">{{ unread.interact }}</view>
+          <view v-if="c.key === 'remind' && unread.remind" class="dot">{{ unread.remind }}</view>
         </view>
       </view>
 
@@ -56,6 +57,24 @@
           </view>
         </view>
         <view v-if="conversations.length" class="end-tip">没有更多消息了</view>
+      </scroll-view>
+
+      <scroll-view v-else-if="tab === 'remind'" class="list" scroll-y>
+        <view v-if="!reminders.length" class="empty">暂无提醒</view>
+        <view v-for="n in reminders" :key="n.id" class="swipe">
+          <view
+            class="row interact"
+            :class="{ unread: !n.is_read }"
+            @tap="openReminder(n)"
+          >
+            <view class="avatar official">{{ n.kind === 'coupon_expire' ? '券' : '秒' }}</view>
+            <view class="mid">
+              <text class="name">{{ n.title || '限时秒杀' }}</text>
+              <text class="preview">{{ n.preview }}</text>
+            </view>
+            <text class="time">{{ formatDay(n.created_at) }}</text>
+          </view>
+        </view>
       </scroll-view>
 
       <scroll-view v-else class="list" scroll-y>
@@ -112,7 +131,8 @@ const loggedIn = ref(false)
 const tab = ref('chat')
 const conversations = ref([])
 const interactions = ref([])
-const unread = ref({ chat: 0, interact: 0 })
+const reminders = ref([])
+const unread = ref({ chat: 0, interact: 0, remind: 0 })
 const openKey = ref('')
 const replyDraft = ref({})
 let startX = 0
@@ -123,7 +143,7 @@ let stopRealtime = null
 const cats = [
   { key: 'chat', name: '会话', icon: '💬' },
   { key: 'logistics', name: '物流', icon: '📦', soon: true },
-  { key: 'remind', name: '提醒', icon: '🔔', soon: true },
+  { key: 'remind', name: '提醒', icon: '🔔' },
   { key: 'offer', name: '优惠', icon: '🏷', soon: true },
   { key: 'interact', name: '互动', icon: '♡' },
 ]
@@ -206,6 +226,21 @@ function openConv(item) {
   uni.navigateTo({ url: `/pages/msg/chat?merchant_id=${item.merchant_id}` })
 }
 
+function openReminder(n) {
+  api.inboxReadReminder(n.id).catch(() => {})
+  if (n.kind === 'coupon_expire') {
+    uni.navigateTo({ url: '/pages/user/coupons' })
+    return
+  }
+  if (n.activity_id) {
+    uni.navigateTo({ url: `/pages/activity/detail?id=${n.activity_id}` })
+    return
+  }
+  if (n.product_id) {
+    uni.navigateTo({ url: `/pages/product/detail?id=${n.product_id}` })
+  }
+}
+
 function openInteract(n) {
   if (openKey.value) {
     openKey.value = ''
@@ -275,20 +310,24 @@ async function load() {
   loggedIn.value = !!getToken()
   if (!loggedIn.value) return
   try {
-    const [cRes, iRes, uRes] = await Promise.all([
+    const [cRes, iRes, rRes, uRes] = await Promise.all([
       api.inboxConversations(),
       api.inboxInteractions({ page: 1, page_size: 50 }),
+      api.inboxReminders({ page: 1, page_size: 50 }),
       api.inboxUnread(),
     ])
     conversations.value = cRes.data.items || []
     interactions.value = iRes.data.items || []
+    reminders.value = rRes.data?.items || []
     unread.value = {
       chat: uRes.data?.chat || 0,
       interact: uRes.data?.interact || 0,
+      remind: uRes.data?.remind || 0,
     }
   } catch (e) {
     conversations.value = []
     interactions.value = []
+    reminders.value = []
   }
 }
 

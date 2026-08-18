@@ -1,11 +1,12 @@
 from datetime import datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.deps import ok, fail, require_role
-from app.models import User, Merchant, Product, Order, OrderItem, Refund, MerchantSession
+from app.models import User, Merchant, Product, Order, OrderItem, Refund, MerchantSession, Activity, ActivityCoupon, ActivityEnrollment, ActivityEnrollmentProduct, ActivityEnrollmentCoupon, ActivityEnrollmentProductCoupon
 from app.schemas import (
     MerchantProductIn,
     MerchantProductPatchIn,
@@ -16,9 +17,18 @@ from app.schemas import (
     ProductOut,
     RefundRejectIn,
     ChatMessageIn,
+    ActivityEnrollIn,
+    ActivityEnrollItemIn,
 )
 from app.services import apply_refund_auto_approve
 from app.services import merchant_chat as chat_svc
+from app.services.activity import serialize_activity, serialize_enrollment, KIND_LABEL
+from app.services.seckill import (
+    biz_date as seckill_biz_date,
+    dump_slots,
+    expire_hot_enrollments,
+    parse_slots,
+)
 from app.services.realtime import push_merchant
 
 router = APIRouter(prefix="/merchant", tags=["商家后台"])
@@ -454,3 +464,252 @@ def reply_chat(
     db.refresh(session)
     push_merchant(session, merchant.user_id)
     return ok(chat_svc.serialize_session(db, session, include_messages=True, mark_read="merchant"))
+
+
+# ---------- 活动报名 ----------
+def _merchant_enrollment_query(db: Session):
+    return db.query(ActivityEnrollment).options(
+        selectinload(ActivityEnrollment.merchant),
+        selectinload(ActivityEnrollment.activity).selectinload(Activity.coupons),
+        selectinload(ActivityEnrollment.products).selectinload(ActivityEnrollmentProduct.product),
+        selectinload(ActivityEnrollment.coupons).selectinload(ActivityEnrollmentCoupon.coupon),
+        selectinload(ActivityEnrollment.product_coupons),
+    )
+
+
+@router.get("/activities")
+def merchant_activities(
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    expire_hot_enrollments(db)
+    db.commit()
+    rows = (
+        _merchant_enrollment_query(db)
+        .filter(ActivityEnrollment.merchant_id == merchant.id)
+        .order_by(ActivityEnrollment.id.desc())
+        .all()
+    )
+    items = []
+    for e in rows:
+        data = serialize_enrollment(e)
+        data["activity"] = serialize_activity(e.activity) if e.activity else None
+        items.append(data)
+    return ok(items)
+
+
+@router.get("/activities/{activity_id}")
+def merchant_activity_detail(
+    activity_id: int,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    enrollment = (
+        _merchant_enrollment_query(db)
+        .filter(
+            ActivityEnrollment.activity_id == activity_id,
+            ActivityEnrollment.merchant_id == merchant.id,
+        )
+        .first()
+    )
+    if not enrollment:
+        raise HTTPException(status_code=404, detail=fail(404, "尚未收到该活动邀请"))
+    coupons = []
+    if enrollment.activity:
+        for c in sorted(enrollment.activity.coupons, key=lambda x: (x.sort, x.id)):
+            coupons.append(
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "kind": c.kind,
+                    "kind_label": KIND_LABEL.get(c.kind, c.name),
+                    "min_amount": str(c.min_amount),
+                    "discount_amount": str(c.discount_amount),
+                    "coin_cost": c.coin_cost,
+                }
+            )
+    return ok(
+        {
+            "activity": serialize_activity(enrollment.activity) if enrollment.activity else None,
+            "enrollment": serialize_enrollment(enrollment),
+            "coupons": coupons,
+        }
+    )
+
+
+@router.put("/activities/{activity_id}/enroll")
+def merchant_enroll_activity(
+    activity_id: int,
+    body: ActivityEnrollIn,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    enrollment = (
+        db.query(ActivityEnrollment)
+        .filter(
+            ActivityEnrollment.activity_id == activity_id,
+            ActivityEnrollment.merchant_id == merchant.id,
+        )
+        .first()
+    )
+    if not enrollment:
+        raise HTTPException(status_code=403, detail=fail(403, "尚未收到该活动邀请"))
+
+    expire_hot_enrollments(db)
+    is_hot = bool(enrollment.activity and enrollment.activity.theme == "hot")
+
+    items: list[tuple[int, list[int], dict]] = []
+    if is_hot:
+        source = body.items or []
+        if not source and body.product_ids:
+            source = [ActivityEnrollItemIn(product_id=pid) for pid in body.product_ids]
+        for it in source:
+            slots = parse_slots(it.slots)
+            price = Decimal(it.seckill_price or 0)
+            quota = int(it.quota or 0)
+            if price <= 0 or quota < 1 or not slots:
+                continue
+            items.append(
+                (
+                    int(it.product_id),
+                    list(dict.fromkeys(it.coupon_ids or [])),
+                    {"seckill_price": price, "quota": quota, "slots": dump_slots(slots)},
+                )
+            )
+        if not items:
+            raise HTTPException(
+                status_code=400, detail=fail(400, "请填写折后价、秒杀数量并选择场次")
+            )
+    elif body.items:
+        for it in body.items:
+            cids = list(dict.fromkeys(it.coupon_ids or []))
+            if not cids:
+                continue
+            items.append((int(it.product_id), cids, {}))
+    else:
+        product_ids = list(dict.fromkeys(body.product_ids or []))
+        coupon_ids = list(dict.fromkeys(body.coupon_ids or []))
+        if product_ids and coupon_ids:
+            items = [(pid, list(coupon_ids), {}) for pid in product_ids]
+
+    if not items:
+        raise HTTPException(status_code=400, detail=fail(400, "请为每个参与商品选择可用优惠券"))
+
+    product_ids = [pid for pid, _, _ in items]
+    coupon_ids = list(dict.fromkeys(cid for _, cids, _ in items for cid in cids))
+
+    products = (
+        db.query(Product)
+        .filter(
+            Product.id.in_(product_ids),
+            Product.merchant_id == merchant.id,
+            Product.status == "on_sale",
+        )
+        .all()
+    )
+    if len(products) != len(set(product_ids)):
+        raise HTTPException(status_code=400, detail=fail(400, "只能选择本店已上架商品"))
+    product_map = {p.id: p for p in products}
+
+    if coupon_ids:
+        coupons = (
+            db.query(ActivityCoupon)
+            .filter(ActivityCoupon.id.in_(coupon_ids), ActivityCoupon.activity_id == activity_id)
+            .all()
+        )
+        if len(coupons) != len(set(coupon_ids)):
+            raise HTTPException(status_code=400, detail=fail(400, "优惠券不属于该活动"))
+
+    if is_hot:
+        for pid, _, extra in items:
+            origin = Decimal(product_map[pid].price)
+            if extra["seckill_price"] >= origin:
+                raise HTTPException(
+                    status_code=400,
+                    detail=fail(400, f"{product_map[pid].title} 折后价须低于原价"),
+                )
+
+    db.query(ActivityEnrollmentProduct).filter(
+        ActivityEnrollmentProduct.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    db.query(ActivityEnrollmentCoupon).filter(
+        ActivityEnrollmentCoupon.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    db.query(ActivityEnrollmentProductCoupon).filter(
+        ActivityEnrollmentProductCoupon.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    today = seckill_biz_date() if is_hot else ""
+    for pid, cids, extra in items:
+        db.add(
+            ActivityEnrollmentProduct(
+                enrollment_id=enrollment.id,
+                product_id=pid,
+                seckill_price=extra.get("seckill_price") or 0,
+                quota=int(extra.get("quota") or 0),
+                sold_qty=0,
+                slots=extra.get("slots") or "",
+                biz_date=today,
+            )
+        )
+        for cid in cids:
+            db.add(
+                ActivityEnrollmentProductCoupon(
+                    enrollment_id=enrollment.id,
+                    product_id=pid,
+                    coupon_id=cid,
+                )
+            )
+    for cid in coupon_ids:
+        db.add(ActivityEnrollmentCoupon(enrollment_id=enrollment.id, coupon_id=cid))
+
+    enrollment.status = "pending"
+    enrollment.submitted_at = datetime.utcnow()
+    enrollment.reviewed_at = None
+    enrollment.review_note = ""
+    db.commit()
+    enrollment = (
+        _merchant_enrollment_query(db)
+        .filter(ActivityEnrollment.id == enrollment.id)
+        .first()
+    )
+    return ok(serialize_enrollment(enrollment), message="已提交，等待平台审核")
+
+
+@router.post("/activities/{activity_id}/withdraw")
+def merchant_withdraw_activity(
+    activity_id: int,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    enrollment = (
+        db.query(ActivityEnrollment)
+        .filter(
+            ActivityEnrollment.activity_id == activity_id,
+            ActivityEnrollment.merchant_id == merchant.id,
+        )
+        .first()
+    )
+    if not enrollment:
+        raise HTTPException(status_code=403, detail=fail(403, "尚未收到该活动邀请"))
+    if enrollment.status != "approved":
+        raise HTTPException(status_code=400, detail=fail(400, "仅审核通过后可中止参与"))
+
+    db.query(ActivityEnrollmentProduct).filter(
+        ActivityEnrollmentProduct.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    db.query(ActivityEnrollmentCoupon).filter(
+        ActivityEnrollmentCoupon.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    db.query(ActivityEnrollmentProductCoupon).filter(
+        ActivityEnrollmentProductCoupon.enrollment_id == enrollment.id
+    ).delete(synchronize_session=False)
+    enrollment.status = "withdrawn"
+    enrollment.reviewed_at = datetime.utcnow()
+    enrollment.review_note = "商家中止参与，商品已退出会场"
+    db.commit()
+    enrollment = (
+        _merchant_enrollment_query(db)
+        .filter(ActivityEnrollment.id == enrollment.id)
+        .first()
+    )
+    return ok(serialize_enrollment(enrollment), message="已中止参与，需重新申报并经平台审核")

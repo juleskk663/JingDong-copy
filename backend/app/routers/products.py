@@ -3,9 +3,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
-from app.deps import ok, fail
-from app.models import Product, Category, ProductReview
+from app.deps import get_current_user_optional, ok, fail
+from app.models import Product, Category, ProductReview, User
 from app.schemas import ProductOut, CategoryOut
+from app.services.recommend import recommend_for_user
 
 router = APIRouter(tags=["商品"])
 
@@ -97,6 +98,24 @@ def list_products(
             "total": total,
             "page": page,
             "page_size": page_size,
+        }
+    )
+
+
+@router.get("/products/recommend")
+def recommend_products(
+    page_size: int = Query(20, ge=1, le=100),
+    user: User | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    items, strategy, top_categories = recommend_for_user(
+        db, user.id if user else None, n=page_size
+    )
+    return ok(
+        {
+            "items": [serialize_product(p) for p in items],
+            "strategy": strategy,
+            "top_categories": top_categories,
         }
     )
 

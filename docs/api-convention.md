@@ -28,9 +28,19 @@
 | GET | `/categories` | 分类列表 |
 | GET | `/products` | 商品列表（page/page_size/category_id/keyword） |
 | GET | `/products/{id}` | 商品详情 |
+| GET | `/activities` | 首页活动入口列表 |
+| GET | `/activities/{id}` | 活动详情（签到/新人；`theme=hot` 返回 `seckill` 三场次与秒杀商品） |
+| POST | `/activities/{id}/checkin` | 每日签到领金币 |
+| POST | `/activities/{id}/coupons/{id}/claim` | 整点限量抢券（耗金币；新人阶段券不可抢） |
+| POST | `/activities/{id}/newcomer/claim` | 领取新人第 1 阶段券（领取后开始 24h 计时） |
+| GET | `/activities/{id}/products` | 活动会场商品（keyword；秒杀可传 slot=morning/noon/evening） |
+| POST | `/activities/{id}/remind` | 预约秒杀开抢提醒 `{product_id, slot}`，开场前 30 分钟写入消息「提醒」 |
+| GET | `/inbox/unread` | 未读数；惰性刷新秒杀开抢提醒 + 券过期前 30 分钟提醒 |
+| GET | `/inbox/reminders` | 消息「提醒」列表（`seckill_remind` / `coupon_expire`） |
+| GET | `/users/me/coupons` | 我的券包（status=unused/used/expired；返回 `expires_at`/`remaining_seconds`；可传 product_ids/quantities 判断是否可用） |
 | GET/POST | `/cart` | 购物车列表 / 加购 |
 | PATCH/DELETE | `/cart/{id}` | 改数量 / 删除 |
-| POST | `/orders` | 下单（cart_ids 或 items） |
+| POST | `/orders` | 下单（cart_ids 或 items；可选 user_coupon_id；秒杀传 seckill_activity_id，应付为折后价并记 official_discount） |
 | GET | `/orders` | 订单列表 |
 | GET | `/orders/{id}` | 订单详情 |
 | POST | `/orders/{id}/pay` | 模拟支付（进入待发货 pending_ship） |
@@ -59,8 +69,26 @@
 | POST | `/merchant/refunds/{id}/approve` | 同意退款（pending → approved） |
 | POST | `/merchant/refunds/{id}/reject` | 拒绝退款（pending → rejected，`{reason}` 必填，展示给用户） |
 | POST | `/merchant/refunds/{id}/confirm-return` | 确认收到寄回商品（returning → completed，退款完成） |
+| GET | `/merchant/activities` | 本店收到的活动邀请/报名 |
+| GET | `/merchant/activities/{id}` | 活动详情 + 当前选品/用券 |
+| PUT | `/merchant/activities/{id}/enroll` | 提交报名。普通活动 `{items:[{product_id, coupon_ids}]}`；秒杀 `{items:[{product_id, seckill_price, quota, slots}]}` |
+| POST | `/merchant/activities/{id}/withdraw` | 审核通过后中止参与：商品立即退出会场，需重新申报 |
 
 演示商家账号：`merchant01` ~ `merchant03` / `123456`
+
+## 平台侧活动管理（C）
+
+统一前缀 `/admin`，要求 JWT 角色为 `biz_admin` 或 `tech_admin`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/activities` | 活动列表（含各状态报名数） |
+| GET | `/admin/activities/enrollments` | 全部商家报名（含活动名称，可按活动筛选） |
+| GET | `/admin/activities/{id}` | 活动详情 + 商家报名（商品/券） |
+| POST | `/admin/activities/{id}/invite` | 邀请商家 `{merchant_ids:[...]}` |
+| POST | `/admin/activities/{id}/enrollments/{id}/review` | 审核报名 `{action: approve/reject, note}` |
+
+用户端活动会场只展示 **审核通过** 的商品；优惠券仅能抵扣 **该商品勾选了对应券** 的活动商品。
 
 ## 退款超时自动通过机制
 

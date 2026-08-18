@@ -4,11 +4,25 @@
       <view class="nav">
         <view class="back" @tap="goBack">‹</view>
         <view class="search-bar" @tap="goSearchEntry">
-          <text class="kw">{{ keyword || '搜索商品' }}</text>
+          <text class="kw">{{ keyword || (searchType === 'merchant' ? '搜索店铺' : '搜索商品') }}</text>
         </view>
         <view class="search-btn" @tap="goSearchEntry">搜索</view>
       </view>
-      <view class="sort-bar">
+      <view class="type-bar">
+        <view class="type-tabs">
+          <view
+            class="type-tab"
+            :class="{ active: searchType === 'product' }"
+            @tap="switchType('product')"
+          >商品</view>
+          <view
+            class="type-tab"
+            :class="{ active: searchType === 'merchant' }"
+            @tap="switchType('merchant')"
+          >店铺</view>
+        </view>
+      </view>
+      <view v-if="searchType === 'product'" class="sort-bar">
         <view class="sort-btn" @tap="cycleSort">
           <text>{{ sortLabel }}</text>
           <text class="arrow">⇅</text>
@@ -19,6 +33,7 @@
 
     <view class="list">
       <view
+        v-if="searchType === 'product'"
         v-for="item in products"
         :key="item.id"
         class="product-item"
@@ -35,10 +50,27 @@
           </view>
         </view>
       </view>
-      <view v-if="!loading && !products.length" class="empty">没有找到相关商品</view>
+      <view
+        v-if="searchType === 'merchant'"
+        v-for="shop in merchants"
+        :key="'m-' + shop.id"
+        class="merchant-item"
+        @tap="goMerchant(shop.id)"
+      >
+        <view class="merchant-avatar">{{ String(shop.shop_name || '?').charAt(0) }}</view>
+        <view class="merchant-body">
+          <text class="merchant-name">{{ shop.shop_name }}</text>
+          <text class="merchant-meta">
+            {{ shop.is_new_shop ? '新店' : `评价 ${shop.review_count || 0}` }} · 在售 {{ shop.product_count || 0 }}
+          </text>
+        </view>
+        <view class="merchant-enter">进店</view>
+      </view>
+      <view v-if="!loading && searchType === 'product' && !products.length" class="empty">没有找到相关商品</view>
+      <view v-if="!loading && searchType === 'merchant' && !merchants.length" class="empty">没有找到相关店铺</view>
     </view>
 
-    <view v-if="filterVisible" class="mask" @tap="filterVisible = false">
+    <view v-if="searchType === 'product' && filterVisible" class="mask" @tap="filterVisible = false">
       <view class="panel" @tap.stop>
         <text class="panel-title">价格区间</text>
         <view class="price-row">
@@ -80,7 +112,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { api } from '../../utils/request.js'
+import { api, getToken } from '../../utils/request.js'
 import { safeBack } from '../../utils/nav.js'
 import { addSearchHistory } from '../../utils/search.js'
 
@@ -99,8 +131,10 @@ const PROVINCES = [
 ]
 
 const keyword = ref('')
+const searchType = ref('product')
 const sort = ref('default')
 const products = ref([])
+const merchants = ref([])
 const loading = ref(false)
 const filterVisible = ref(false)
 const priceMin = ref('')
@@ -127,6 +161,16 @@ function goSearchEntry() {
 
 function goDetail(id) {
   uni.navigateTo({ url: `/pages/product/detail?id=${id}` })
+}
+
+function goMerchant(id) {
+  uni.navigateTo({ url: `/pages/merchant/shop?id=${id}` })
+}
+
+function switchType(nextType) {
+  if (searchType.value === nextType) return
+  searchType.value = nextType
+  load()
 }
 
 function cycleSort() {
@@ -174,18 +218,30 @@ function applyFilter() {
 async function load() {
   loading.value = true
   try {
-    const res = await api.products({
-      page: 1,
-      page_size: 50,
-      keyword: keyword.value || undefined,
-      sort: sort.value,
-      price_min: priceMin.value || undefined,
-      price_max: priceMax.value || undefined,
-      province: province.value && province.value !== '全国' ? province.value : undefined,
-    })
-    products.value = res.data?.items || []
+    if (searchType.value === 'merchant') {
+      const res = await api.merchants({
+        page: 1,
+        page_size: 50,
+        keyword: keyword.value || undefined,
+      })
+      merchants.value = res.data?.items || []
+      products.value = []
+    } else {
+      const res = await api.products({
+        page: 1,
+        page_size: 50,
+        keyword: keyword.value || undefined,
+        sort: sort.value,
+        price_min: priceMin.value || undefined,
+        price_max: priceMax.value || undefined,
+        province: province.value && province.value !== '全国' ? province.value : undefined,
+      })
+      products.value = res.data?.items || []
+      merchants.value = []
+    }
   } catch (e) {
     products.value = []
+    merchants.value = []
   } finally {
     loading.value = false
   }
@@ -193,7 +249,13 @@ async function load() {
 
 onLoad((q) => {
   keyword.value = decodeURIComponent(q.keyword || '')
-  if (keyword.value) addSearchHistory(keyword.value)
+  searchType.value = q.type === 'merchant' ? 'merchant' : 'product'
+  if (keyword.value) {
+    addSearchHistory(keyword.value)
+    if (searchType.value === 'product' && getToken()) {
+      api.searchLog({ keyword: keyword.value }).catch(() => {})
+    }
+  }
   load()
 })
 </script>
@@ -258,6 +320,28 @@ onLoad((q) => {
   justify-content: space-between;
   padding: 8rpx 28rpx 16rpx;
 }
+.type-bar {
+  padding: 0 20rpx;
+}
+.type-tabs {
+  display: flex;
+  gap: 16rpx;
+  padding-bottom: 12rpx;
+}
+.type-tab {
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 24rpx;
+  border-radius: 26rpx;
+  background: #f5f5f5;
+  color: #666;
+  font-size: 24rpx;
+}
+.type-tab.active {
+  background: #fff5f4;
+  color: #e1251b;
+  border: 1rpx solid #e1251b;
+}
 .sort-btn {
   display: flex;
   align-items: center;
@@ -288,6 +372,55 @@ onLoad((q) => {
   border-radius: 12rpx;
   padding: 20rpx;
   margin-bottom: 16rpx;
+}
+.merchant-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: #fff;
+  border-radius: 12rpx;
+  padding: 24rpx 20rpx;
+  margin-bottom: 16rpx;
+}
+.merchant-avatar {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 12rpx;
+  background: #e1251b;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.merchant-body {
+  flex: 1;
+  min-width: 0;
+}
+.merchant-name {
+  display: block;
+  font-size: 28rpx;
+  color: #222;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merchant-meta {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+.merchant-enter {
+  flex-shrink: 0;
+  color: #e1251b;
+  border: 1rpx solid #e1251b;
+  border-radius: 24rpx;
+  padding: 8rpx 18rpx;
+  font-size: 22rpx;
 }
 .product-img {
   width: 180rpx;

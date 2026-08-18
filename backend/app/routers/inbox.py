@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.database import get_db
 from app.deps import fail, get_current_user, ok
 from app.models import (
+    ActivityNotify,
     CsSession,
     Merchant,
     MerchantMessage,
@@ -18,6 +19,8 @@ from app.schemas import ChatMessageIn, ReviewCommentIn
 from app.services import merchant_chat as chat_svc
 from app.services.realtime import push_merchant
 from app.services.reviews import add_review_comment
+from app.services.activity import expire_stale_coupons, flush_coupon_expiry_reminders
+from app.services.seckill import expire_hot_enrollments, flush_seckill_reminders
 
 router = APIRouter(prefix="/inbox", tags=["消息中心"])
 
@@ -37,11 +40,20 @@ def _owned_chat(db: Session, user: User, session_id: int) -> MerchantSession:
     return session
 
 
+def _flush_notifies(db: Session) -> None:
+    expire_hot_enrollments(db)
+    flush_seckill_reminders(db)
+    expire_stale_coupons(db)
+    flush_coupon_expiry_reminders(db)
+
+
 @router.get("/unread")
 def unread_count(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _flush_notifies(db)
+    db.commit()
     chat = 0
     rows = (
         db.query(MerchantSession.user_unread)
@@ -64,7 +76,16 @@ def unread_count(
         )
         .count()
     )
-    return ok({"chat": chat, "interact": interact, "total": chat + interact})
+    remind = (
+        db.query(ActivityNotify)
+        .filter(
+            ActivityNotify.user_id == user.id,
+            ActivityNotify.hidden == 0,
+            ActivityNotify.is_read == 0,
+        )
+        .count()
+    )
+    return ok({"chat": chat, "interact": interact, "remind": remind, "total": chat + interact + remind})
 
 
 @router.get("/conversations")
@@ -329,3 +350,74 @@ def reply_interaction(
     n.is_read = 1
     db.commit()
     return ok({"id": comment.id, "content": comment.content})
+
+
+@router.get("/reminders")
+def list_reminders(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _flush_notifies(db)
+    db.commit()
+    q = db.query(ActivityNotify).filter(
+        ActivityNotify.user_id == user.id, ActivityNotify.hidden == 0
+    )
+    total = q.count()
+    rows = (
+        q.order_by(ActivityNotify.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    items = [
+        {
+            "id": n.id,
+            "kind": n.kind,
+            "title": n.title,
+            "preview": n.preview or "",
+            "is_read": bool(n.is_read),
+            "activity_id": n.activity_id,
+            "product_id": n.product_id,
+            "created_at": _dt(n.created_at),
+        }
+        for n in rows
+    ]
+    return ok({"items": items, "total": total, "page": page, "page_size": page_size})
+
+
+@router.post("/reminders/{notify_id}/read")
+def read_reminder(
+    notify_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    n = (
+        db.query(ActivityNotify)
+        .filter(ActivityNotify.id == notify_id, ActivityNotify.user_id == user.id)
+        .first()
+    )
+    if not n:
+        raise HTTPException(status_code=404, detail=fail(404, "提醒不存在"))
+    n.is_read = 1
+    db.commit()
+    return ok({"id": n.id, "is_read": True})
+
+
+@router.delete("/reminders/{notify_id}")
+def delete_reminder(
+    notify_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    n = (
+        db.query(ActivityNotify)
+        .filter(ActivityNotify.id == notify_id, ActivityNotify.user_id == user.id)
+        .first()
+    )
+    if not n:
+        raise HTTPException(status_code=404, detail=fail(404, "提醒不存在"))
+    n.hidden = 1
+    db.commit()
+    return ok({"deleted": True})

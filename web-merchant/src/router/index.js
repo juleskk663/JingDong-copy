@@ -15,6 +15,7 @@ const routes = [
       { path: 'products', component: () => import('../views/ProductsView.vue'), meta: { title: '商品管理' } },
       { path: 'orders', component: () => import('../views/OrdersView.vue'), meta: { title: '订单管理' } },
       { path: 'refunds', component: () => import('../views/RefundsView.vue'), meta: { title: '退款审核' } },
+      { path: 'activities', component: () => import('../views/ActivitiesView.vue'), meta: { title: '活动管理' } },
       { path: 'chats', component: () => import('../views/ChatView.vue'), meta: { title: '客服消息' } },
     ],
   },

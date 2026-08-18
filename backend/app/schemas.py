@@ -89,6 +89,7 @@ class UserOut(BaseModel):
     gender: str = "secret"
     birthday: str = ""
     email: str = ""
+    coins: int = 0
     created_at: Optional[datetime] = None
 
     class Config:
@@ -186,12 +187,15 @@ class CartItemOut(BaseModel):
     cover_url: str
     status: str = "on_sale"  # on_sale / off_sale / deleted
     available: bool = True  # False 表示下架或商品已不存在，前端显示「失效」
+    category_id: int = 0
 
 
 class OrderCreateIn(BaseModel):
     address: str = "默认地址"
     items: list[dict] = Field(default_factory=list)  # [{product_id, quantity}]
     cart_ids: list[int] = Field(default_factory=list)
+    user_coupon_id: Optional[int] = None
+    seckill_activity_id: Optional[int] = None
 
 
 class OrderItemOut(BaseModel):
@@ -216,6 +220,9 @@ class OrderOut(BaseModel):
     has_unreviewed: bool = False
     refund_status: Optional[str] = None
     refund_id: Optional[int] = None
+    user_coupon_id: Optional[int] = None
+    coupon_discount: Decimal = Decimal("0")
+    official_discount: Decimal = Decimal("0")
 
 
 class RefundCreateIn(BaseModel):
@@ -408,4 +415,39 @@ class RefundArbitrateRequest(BaseModel):
     def validate_decision(cls, v: str) -> str:
         if v not in ("approve", "reject"):
             raise ValueError("仲裁决定须为 approve 或 reject")
+        return v
+
+
+class ActivityInviteIn(BaseModel):
+    merchant_ids: list[int] = Field(default_factory=list)
+
+
+class ActivityEnrollItemIn(BaseModel):
+    product_id: int
+    coupon_ids: list[int] = Field(default_factory=list)
+    seckill_price: Optional[Decimal] = None
+    quota: Optional[int] = None
+    slots: list[str] = Field(default_factory=list)
+
+
+class ActivityEnrollIn(BaseModel):
+    product_ids: list[int] = Field(default_factory=list)
+    coupon_ids: list[int] = Field(default_factory=list)
+    items: list[ActivityEnrollItemIn] = Field(default_factory=list)
+
+
+class SeckillRemindIn(BaseModel):
+    product_id: int
+    slot: str = ""
+
+
+class ActivityReviewIn(BaseModel):
+    action: str
+    note: str = ""
+
+    @field_validator("action")
+    @classmethod
+    def validate_action(cls, v: str) -> str:
+        if v not in ("approve", "reject"):
+            raise ValueError("审核须为 approve 或 reject")
         return v

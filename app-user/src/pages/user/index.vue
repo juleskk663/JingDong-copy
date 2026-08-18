@@ -66,6 +66,7 @@
       <view class="menu-item" @tap="go('/pages/order/list')">我的订单</view>
       <view class="menu-item" @tap="go('/pages/refund/list')">退款列表</view>
       <view class="menu-item" @tap="go('/pages/cart/index')">购物车</view>
+      <view v-if="user" class="menu-item" @tap="go('/pages/user/coupons')">我的券包</view>
       <view v-if="user" class="menu-item" @tap="goAddress">收货地址</view>
       <view v-if="user" class="menu-item danger" @tap="logout">退出登录</view>
     </view>

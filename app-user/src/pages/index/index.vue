@@ -10,6 +10,36 @@
     </view>
 
     <view class="content" :style="{ paddingTop: headerPad + 'px' }">
+      <swiper
+        v-if="activities.length"
+        class="act-swiper"
+        circular
+        autoplay
+        :interval="4000"
+        indicator-dots
+        indicator-color="rgba(255,255,255,0.45)"
+        indicator-active-color="#fff"
+      >
+        <swiper-item
+          v-for="a in activities"
+          :key="a.id"
+          class="act-item"
+          @tap="goActivity(a.id)"
+        >
+          <image
+            v-if="a.cover_url"
+            class="act-img"
+            :src="fileUrl(a.cover_url)"
+            mode="aspectFill"
+          />
+          <view v-else class="act-fallback" :class="a.theme || 'signin'">
+            <text class="act-kicker">限时活动</text>
+            <text class="act-title">{{ a.title }}</text>
+            <text class="act-sub">{{ a.subtitle }}</text>
+          </view>
+        </swiper-item>
+      </swiper>
+
       <view class="section-title">为你推荐</view>
       <view
         v-for="item in products"
@@ -38,14 +68,28 @@
 import { ref, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '../../components/TabBar.vue'
-import { api } from '../../utils/request.js'
+import { api, fileUrl } from '../../utils/request.js'
 
 const statusBarHeight = ref(0)
 const headerPad = ref(60)
 const products = ref([])
+const activities = ref([])
 
 function goSearch() {
   uni.navigateTo({ url: '/pages/search/index' })
+}
+
+function goActivity(id) {
+  uni.navigateTo({ url: `/pages/activity/detail?id=${id}` })
+}
+
+async function loadActivities() {
+  try {
+    const res = await api.activities()
+    activities.value = res.data || []
+  } catch (e) {
+    activities.value = []
+  }
 }
 
 function goDetail(id) {
@@ -59,10 +103,7 @@ function goDetail(id) {
 
 async function loadProducts() {
   try {
-    const res = await api.products({
-      page: 1,
-      page_size: 20,
-    })
+    const res = await api.productsRecommend({ page_size: 20 })
     products.value = res.data?.items || []
   } catch (e) {
     products.value = []
@@ -77,10 +118,14 @@ onMounted(() => {
   } catch (e) {
     statusBarHeight.value = 0
   }
+  loadActivities()
   loadProducts()
 })
 
-onShow(loadProducts)
+onShow(() => {
+  loadActivities()
+  loadProducts()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -120,6 +165,49 @@ onShow(loadProducts)
 }
 .content {
   padding: 16rpx;
+}
+.act-swiper {
+  height: 280rpx;
+  margin-bottom: 20rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+.act-item,
+.act-img {
+  width: 100%;
+  height: 280rpx;
+}
+.act-fallback {
+  height: 280rpx;
+  padding: 40rpx 36rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.act-fallback.signin {
+  background: linear-gradient(135deg, #e1251b, #ff6a3d);
+}
+.act-fallback.newuser {
+  background: linear-gradient(135deg, #ff7a18, #ffb347);
+}
+.act-fallback.hot {
+  background: linear-gradient(135deg, #c41a16, #ff4d4f);
+}
+.act-kicker {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.85);
+}
+.act-title {
+  margin-top: 8rpx;
+  font-size: 40rpx;
+  font-weight: 800;
+  color: #fff;
+}
+.act-sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #ffe9a8;
 }
 .section-title {
   font-size: 30rpx;

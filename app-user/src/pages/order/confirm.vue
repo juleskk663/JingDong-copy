@@ -19,10 +19,23 @@
     <view class="card" v-for="(item, idx) in preview" :key="idx">
       <text class="title">{{ item.title }}</text>
       <text class="meta">x{{ item.quantity }} · ¥{{ item.price }}</text>
+      <text v-if="item.original_price" class="origin">原价 ¥{{ item.original_price }}</text>
+    </view>
+
+    <view v-if="!seckillActivityId" class="card coupon" @tap="pickCoupon">
+      <view>
+        <text class="coupon-label">优惠券</text>
+        <text class="coupon-sub">{{ couponHint }}</text>
+      </view>
+      <text class="arrow">›</text>
     </view>
 
     <view class="footer">
-      <text class="total">应付 ¥{{ total }}</text>
+      <view>
+        <text v-if="officialOff > 0" class="off">官方折扣 -¥{{ officialOff.toFixed(2) }}</text>
+        <text v-else-if="discount > 0" class="off">已减 ¥{{ discount.toFixed(2) }}</text>
+        <text class="total">应付 ¥{{ payTotal }}</text>
+      </view>
       <view class="btn" @tap="submit">提交订单</view>
     </view>
   </view>
@@ -36,19 +49,89 @@ import { api, getToken } from '../../utils/request.js'
 const cartIds = ref([])
 const buyNow = ref(null)
 const preview = ref([])
+const seckillActivityId = ref(0)
 const addresses = ref([])
 const selected = ref(null)
+const coupons = ref([])
+const selectedCoupon = ref(null)
+
 const addressText = computed(() => {
   if (!selected.value) return ''
   const a = selected.value
   return `${a.receiver_name} ${a.phone} ${a.region}${a.detail}`
 })
 
-const total = computed(() =>
-  preview.value
-    .reduce((s, i) => s + Number(i.price) * Number(i.quantity), 0)
-    .toFixed(2)
+const goodsTotal = computed(() =>
+  preview.value.reduce((s, i) => s + Number(i.price) * Number(i.quantity), 0)
 )
+const categoryIds = computed(() => {
+  const ids = preview.value.map((i) => Number(i.category_id)).filter(Boolean)
+  return new Set(ids)
+})
+
+const usableCoupons = computed(() =>
+  coupons.value.filter((c) => {
+    if (c.status !== 'unused') return false
+    if (typeof c.remaining_seconds === 'number' && c.remaining_seconds <= 0) return false
+    if (typeof c.usable === 'boolean') return c.usable
+    if (Number(c.min_amount) > goodsTotal.value) return false
+    if (c.kind === 'hot' && c.category_id && !categoryIds.value.has(Number(c.category_id))) {
+      return false
+    }
+    return true
+  })
+)
+
+const officialOff = computed(() =>
+  preview.value.reduce((s, i) => {
+    const origin = Number(i.original_price || i.price) * Number(i.quantity)
+    const sale = Number(i.price) * Number(i.quantity)
+    return s + Math.max(0, origin - sale)
+  }, 0)
+)
+const discount = computed(() => {
+  if (seckillActivityId.value) return 0
+  if (!selectedCoupon.value) return 0
+  const d = Number(selectedCoupon.value.discount_amount) || 0
+  const cap = selectedCoupon.value.eligible_amount
+    ? Number(selectedCoupon.value.eligible_amount)
+    : goodsTotal.value
+  return Math.min(d, cap, goodsTotal.value)
+})
+
+const payTotal = computed(() => Math.max(0, goodsTotal.value - discount.value).toFixed(2))
+
+const couponHint = computed(() => {
+  if (selectedCoupon.value) {
+    return `${selectedCoupon.value.name} -¥${discount.value.toFixed(2)}`
+  }
+  if (!usableCoupons.value.length) return '暂无可用'
+  return `${usableCoupons.value.length} 张可用`
+})
+
+async function loadCoupons() {
+  try {
+    const pids = preview.value.map((i) => i.product_id).filter(Boolean)
+    const params = { status: 'unused' }
+    if (pids.length) {
+      params.product_ids = pids.join(',')
+      params.quantities = preview.value
+        .filter((i) => i.product_id)
+        .map((i) => i.quantity || 1)
+        .join(',')
+    }
+    const res = await api.myCoupons(params)
+    coupons.value = res.data || []
+    if (
+      selectedCoupon.value &&
+      !usableCoupons.value.some((c) => c.id === selectedCoupon.value.id)
+    ) {
+      selectedCoupon.value = null
+    }
+  } catch (e) {
+    coupons.value = []
+  }
+}
 
 async function loadAddresses() {
   try {
@@ -82,23 +165,45 @@ onLoad(async (query) => {
     )
     if (!preview.value.length) {
       uni.showToast({ title: '所选商品已失效', icon: 'none' })
-    }  } else if (query.product_id) {
+    }
+  } else if (query.product_id) {
     const res = await api.productDetail(Number(query.product_id))
     buyNow.value = {
       product_id: res.data.id,
       quantity: Number(query.quantity || 1),
     }
+    let price = res.data.price
+    let original = res.data.original_price
+    if (query.seckill && query.activity_id) {
+      seckillActivityId.value = Number(query.activity_id)
+      try {
+        const ares = await api.activityProducts(seckillActivityId.value)
+        const found = (ares.data?.items || []).find((p) => p.id === res.data.id)
+        if (found) {
+          price = found.seckill_price || found.price
+          original = found.original_price || res.data.price
+        }
+      } catch (e) {
+        // fallback regular
+      }
+    }
     preview.value = [
       {
         title: res.data.title,
-        price: res.data.price,
+        price,
+        original_price: original,
         quantity: buyNow.value.quantity,
+        category_id: res.data.category_id,
+        product_id: res.data.id,
       },
     ]
   }
 })
 
-onShow(loadAddresses)
+onShow(() => {
+  loadAddresses()
+  if (!seckillActivityId.value) loadCoupons()
+})
 
 function pickAddress() {
   if (!addresses.value.length) {
@@ -121,6 +226,28 @@ function pickAddress() {
   })
 }
 
+function pickCoupon() {
+  const usable = usableCoupons.value
+  if (!usable.length) {
+    uni.showToast({ title: '暂无可用优惠券', icon: 'none' })
+    return
+  }
+  const items = usable.map(
+    (c) => `${c.name} 满${Number(c.min_amount)}减${Number(c.discount_amount)}`
+  )
+  items.push('不使用优惠券')
+  uni.showActionSheet({
+    itemList: items,
+    success: (res) => {
+      if (res.tapIndex === items.length - 1) {
+        selectedCoupon.value = null
+        return
+      }
+      selectedCoupon.value = usable[res.tapIndex]
+    },
+  })
+}
+
 async function submit() {
   if (!selected.value) {
     uni.showToast({ title: '请先添加收货地址', icon: 'none' })
@@ -129,6 +256,8 @@ async function submit() {
   const payload = { address: addressText.value }
   if (cartIds.value.length) payload.cart_ids = cartIds.value
   else if (buyNow.value) payload.items = [buyNow.value]
+  if (selectedCoupon.value) payload.user_coupon_id = selectedCoupon.value.id
+  if (seckillActivityId.value) payload.seckill_activity_id = seckillActivityId.value
   const res = await api.orderCreate(payload)
   uni.showToast({ title: '下单成功', icon: 'success' })
   setTimeout(() => {
@@ -204,6 +333,23 @@ async function submit() {
   font-size: 36rpx;
   margin-left: 12rpx;
 }
+.coupon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.coupon-label {
+  display: block;
+  font-size: 28rpx;
+  color: #333;
+  font-weight: 600;
+}
+.coupon-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #e1251b;
+}
 .title {
   font-size: 28rpx;
   color: #333;
@@ -212,6 +358,33 @@ async function submit() {
   display: block;
   margin-top: 8rpx;
   color: #e1251b;
+}
+.origin {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #999;
+  text-decoration: line-through;
+}
+.origin {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #999;
+  text-decoration: line-through;
+}
+.origin {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #999;
+  text-decoration: line-through;
+}
+.origin {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #999;
 }
 .footer {
   position: fixed;
@@ -224,6 +397,12 @@ async function submit() {
   background: #fff;
   padding: 16rpx 24rpx;
   padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+}
+.off {
+  display: block;
+  font-size: 22rpx;
+  color: #999;
+  margin-bottom: 4rpx;
 }
 .total {
   color: #e1251b;
