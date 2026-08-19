@@ -196,9 +196,12 @@ onUnmounted(() => {
   border-bottom: 1px solid #f5f5f5;
   cursor: pointer;
 }
-.session-item:hover,
+.session-item:hover {
+  background: #f7f8fa;
+}
 .session-item.active {
-  background: #fff5f4;
+  background: #fcecea;
+  box-shadow: inset 3px 0 0 #e1251b;
 }
 .item-top {
   display: flex;
@@ -264,7 +267,7 @@ onUnmounted(() => {
   color: #fff;
 }
 .msg.merchant .bubble {
-  background: #409eff;
+  background: #4e5561;
   color: #fff;
 }
 .who {

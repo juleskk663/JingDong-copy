@@ -220,7 +220,14 @@
         class="prod-card"
         @tap="goDetail(item.id)"
       >
-        <view class="prod-img placeholder" />
+        <image
+          v-if="item.cover_url"
+          class="prod-img"
+          :src="fileUrl(item.cover_url)"
+          mode="aspectFill"
+          lazy-load
+        />
+        <view v-else class="prod-img placeholder" />
         <text class="prod-name">{{ item.title }}</text>
         <text class="prod-tag">{{ couponHint }}</text>
         <view class="prod-bottom">

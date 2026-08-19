@@ -23,7 +23,7 @@
       <el-table-column prop="id" label="订单号" width="90" />
       <el-table-column prop="buyer_nickname" label="买家" width="120" />
       <el-table-column label="金额" width="110">
-        <template #default="{ row }"><span class="amount">¥{{ row.total_amount }}</span></template>
+        <template #default="{ row }"><span class="amount num">¥{{ row.total_amount }}</span></template>
       </el-table-column>
       <el-table-column prop="address" label="收货地址" min-width="180" show-overflow-tooltip />
       <el-table-column label="下单时间" width="170">
@@ -41,6 +41,9 @@
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
+      <template #empty>
+        <el-empty description="暂无订单" :image-size="80" />
+      </template>
     </el-table>
 
     <el-pagination class="pager" layout="total, prev, pager, next" :total="total"
@@ -105,7 +108,7 @@ onMounted(() => load(1))
 </script>
 
 <style scoped>
-.amount { color: #f56c6c; font-weight: 600; }
+.amount { color: var(--brass); font-weight: 700; } /* 营收以金计 */
 .items { padding: 8px 24px; }
 .item-row { display: flex; justify-content: space-between; max-width: 520px; line-height: 2; }
 .item-title { color: #303133; }

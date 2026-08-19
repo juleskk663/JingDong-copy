@@ -68,7 +68,7 @@
 | GET | `/merchant/refunds` | 本店退款单列表（催办优先、按申请时间正序；查询时惰性触发超时自动通过） |
 | POST | `/merchant/refunds/{id}/approve` | 同意退款（pending → approved） |
 | POST | `/merchant/refunds/{id}/reject` | 拒绝退款（pending → rejected，`{reason}` 必填，展示给用户） |
-| POST | `/merchant/refunds/{id}/confirm-return` | 确认收到寄回商品（returning → completed，退款完成） |
+| POST | `/merchant/refunds/{id}/confirm-return` | 确认收到寄回商品（returning → completed，退款完成；**回补本店商品库存并回退已售**） |
 | GET | `/merchant/activities` | 本店收到的活动邀请/报名 |
 | GET | `/merchant/activities/{id}` | 活动详情 + 当前选品/用券 |
 | PUT | `/merchant/activities/{id}/enroll` | 提交报名。普通活动 `{items:[{product_id, coupon_ids}]}`；秒杀 `{items:[{product_id, seckill_price, quota, slots}]}` |
