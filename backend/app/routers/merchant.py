@@ -394,13 +394,34 @@ def confirm_return(
     merchant: Merchant = Depends(get_current_merchant),
     db: Session = Depends(get_db),
 ):
-    """商家确认收到寄回商品 → 退款完成。"""
+    """商家确认收到寄回商品 → 退款完成，并回补本店商品库存。"""
     refund = own_refund_or_404(db, merchant, refund_id)
     if refund.status != "returning":
         raise HTTPException(status_code=400, detail=fail(400, "当前状态不可确认收货"))
     refund.status = "completed"
+
+    # 库存回补：只回补订单明细中属于本店的商品（与"商家视角只展示本店明细"一致，
+    # 跨店订单不动别家库存）。已售同步回退，max 防负数兜底（防御历史脏数据）。
+    order = db.get(Order, refund.order_id)
+    restored = 0
+    if order:
+        own_ids = {
+            pid for (pid,) in db.query(Product.id).filter(Product.merchant_id == merchant.id)
+        }
+        for item in order.items:
+            if item.product_id not in own_ids:
+                continue
+            product = db.get(Product, item.product_id)
+            if not product:
+                continue
+            product.stock += item.quantity
+            product.sold = max(product.sold - item.quantity, 0)
+            restored += item.quantity
     db.commit()
-    return ok(serialize_refund(db, refund), message="退款完成")
+    message = "退款完成"
+    if restored:
+        message += f"，已回补 {restored} 件库存"
+    return ok(serialize_refund(db, refund), message=message)
 
 
 @router.get("/chats")

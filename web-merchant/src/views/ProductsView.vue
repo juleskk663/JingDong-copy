@@ -9,6 +9,7 @@
           <el-option label="已下架" value="off_sale" />
         </el-select>
         <el-button type="primary" @click="load(1)">查询</el-button>
+        <div class="spacer"></div>
         <el-button type="success" :icon="Plus" @click="openEdit()">新建商品</el-button>
       </div>
 
@@ -30,8 +31,8 @@
         <el-table-column prop="title" label="商品标题" min-width="200" show-overflow-tooltip />
         <el-table-column label="价格" width="110">
           <template #default="{ row }">
-            <span class="price">¥{{ row.price }}</span>
-            <del v-if="row.original_price" class="orig">¥{{ row.original_price }}</del>
+            <span class="price num">¥{{ row.price }}</span>
+            <del v-if="row.original_price" class="orig num">¥{{ row.original_price }}</del>
           </template>
         </el-table-column>
         <el-table-column prop="stock" label="库存" width="90">
@@ -60,6 +61,7 @@
 
       <el-pagination class="pager" layout="total, prev, pager, next" :total="total"
         :page-size="query.page_size" :current-page="query.page" @current-change="load" />
+      <el-empty v-if="!loading && !rows.length" description="暂无商品，点击右上角新建" :image-size="80" />
     </el-card>
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑商品' : '新建商品'" width="560px">
@@ -255,8 +257,8 @@ onMounted(async () => {
 
 <style scoped>
 .toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
-.price { color: #f56c6c; font-weight: 600; margin-right: 6px; }
-.orig { color: #909399; font-size: 12px; }
+.price { color: var(--brand-red); font-weight: 700; margin-right: 6px; }
+.orig { color: var(--text-3); font-size: 12px; }
 .low-stock { color: #e6a23c; font-weight: 600; }
 .pager { margin-top: 16px; justify-content: flex-end; }
 .thumb { width: 56px; height: 56px; border-radius: 4px; display: block; }

@@ -208,6 +208,36 @@ def test_refund_approve_full_flow(client, user_h, merchant_h):
     assert resp.json()["data"]["status"] == "completed"
 
 
+def test_refund_confirm_return_restores_stock(client, user_h, merchant_h, db_session):
+    """退款完成后应回补本店商品库存、回退已售（P0 修复：原实现只改状态不回补）。"""
+    # 购买 2 件：stock 100 -> 98, sold 0 -> 2
+    resp = client.post(
+        f"{PREFIX}/orders",
+        json={"address": "测试地址", "items": [{"product_id": 1, "quantity": 2}]},
+        headers=user_h,
+    )
+    oid = resp.json()["data"]["id"]
+    client.post(f"{PREFIX}/orders/{oid}/pay", headers=user_h)
+    client.post(f"{PREFIX}/merchant/orders/{oid}/ship", headers=merchant_h)
+    client.post(f"{PREFIX}/orders/{oid}/confirm", headers=user_h)
+
+    p = db_session.get(Product, 1)
+    assert p.stock == 98 and p.sold == 2, "前置：下单已扣库存累已售"
+
+    # 退款全流程
+    resp = client.post(f"{PREFIX}/refunds", json={"order_id": oid, "reason": "退货"},
+                       headers=user_h)
+    rid = resp.json()["data"]["id"]
+    client.post(f"{PREFIX}/merchant/refunds/{rid}/approve", headers=merchant_h)
+    client.post(f"{PREFIX}/refunds/{rid}/return", json={"tracking": "SF002"}, headers=user_h)
+    resp = client.post(f"{PREFIX}/merchant/refunds/{rid}/confirm-return", headers=merchant_h)
+    assert resp.json()["data"]["status"] == "completed"
+
+    db_session.refresh(p)
+    assert p.stock == 100, "退款完成应回补库存"
+    assert p.sold == 0, "退款完成应回退已售"
+
+
 def test_refund_reject_requires_reason(client, user_h, merchant_h):
     rid = create_refund_until(client, user_h, merchant_h)
     resp = client.post(f"{PREFIX}/merchant/refunds/{rid}/reject", json={}, headers=merchant_h)

@@ -13,7 +13,7 @@
           v-if="product.cover_url"
           class="cover"
           :src="fileUrl(product.cover_url)"
-          mode="aspectFill"
+          mode="aspectFit"
         />
         <view v-else class="cover placeholder">
           <text class="ph">暂无更多内容</text>
@@ -419,10 +419,16 @@ onMounted(() => {
   font-weight: 600;
 }
 .cover {
+  width: 100%; /* image 组件默认 320px 宽，必须显式撑满屏宽 */
   height: 560rpx;
+  display: block; /* 覆盖 image 行内默认，消除底部基线缝隙 */
+  background: #fff; /* aspectFit 完整显示时的留白底色 */
+}
+.cover.placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #ececec;
 }
 .placeholder {
   background: #ececec;

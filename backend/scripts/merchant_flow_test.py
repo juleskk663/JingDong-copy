@@ -11,6 +11,7 @@
 """
 import json
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 
@@ -86,8 +87,9 @@ def main():
 
     # ---- 商品 CRUD ----
     cat_id = req("GET", "/categories")["data"][0]["id"]
+    product_title = f"流程验证商品{int(time.time())}"  # 唯一标题，便于后续按关键词检索
     resp = req("POST", "/merchant/products", token=mtoken, body={
-        "category_id": cat_id, "title": "商家后台测试商品", "desc": "测试用",
+        "category_id": cat_id, "title": product_title, "desc": "测试用",
         "price": "66.50", "original_price": "99.00", "stock": 20,
         "cover_url": "https://img0.baidu.com/it/test.jpg",
     })
@@ -150,6 +152,15 @@ def main():
 
     resp = req("POST", f"/merchant/refunds/{refund_id}/confirm-return", token=mtoken)
     check("商家确认收货→completed", resp["data"]["status"] == "completed")
+    check("确认收货提示回补库存", "回补" in (resp.get("message") or ""), resp.get("message"))
+
+    # 库存回补断言：自建商品 stock=20，买 1 件后 19，退款完成应回到 20
+    kw = urllib.parse.quote(product_title)
+    me_products = req("GET", f"/merchant/products?keyword={kw}", token=mtoken)["data"]["items"]
+    restored = next((p for p in me_products if p["id"] == pid), None)
+    check("按标题检索到本店商品", restored is not None)
+    # 前置：新建 stock=20，PATCH 改为 15，下单买 1 件后 14 → 退款完成应回补到 15
+    check("退款完成后库存回补(14→15)", restored["stock"] == 15, f"stock={restored['stock']}")
 
     # ---- 退款拒绝 → 仲裁分支 ----
     order2, _ = place_order_and_pay(utoken, pid)

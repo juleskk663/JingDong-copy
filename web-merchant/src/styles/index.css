@@ -1,0 +1,208 @@
+/* ============================================================
+   web-merchant 全局主题 · 账房（Shopkeeper's Ledger）
+   墨板招牌 × 瓷白主区 × 朱砂印章 × 账本数字
+   ============================================================ */
+
+:root {
+  /* ---- 色板 ---- */
+  --ink: #1b1d22; /* 墨：招牌板 */
+  --ink-soft: #24272e; /* 墨：板面悬停 */
+  --paper: #f4f5f7; /* 瓷：主区底 */
+  --card: #ffffff;
+  --line: #e4e5e9; /* 界栏（账本细线） */
+  --line-soft: #eef0f3;
+  --text: #26282e;
+  --text-2: #6b7078;
+  --text-3: #9ca1a9;
+  --brand-red: #e1251b; /* 朱：金额、强调 */
+  --cinnabar: #c81623; /* 印：交互主色（朱砂） */
+  --brass: #9c7a2e; /* 金：营收数字 */
+  --celadon: #2e7d5b; /* 青：成功 */
+
+  /* ---- 字体三角色 ---- */
+  --font-display: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-num: 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif;
+
+  /* ---- Element Plus 主色（朱砂）及色阶 ---- */
+  --el-color-primary: #c81623;
+  --el-color-primary-light-3: #d95c65;
+  --el-color-primary-light-5: #e38a91;
+  --el-color-primary-light-7: #eeb9bd;
+  --el-color-primary-light-8: #f0cdd1;
+  --el-color-primary-light-9: #f5e7e9;
+  --el-color-primary-dark-2: #a0121c;
+
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 3px;
+}
+
+/* ---------- 基础 ---------- */
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 键盘焦点可见（无障碍底线） */
+:focus-visible {
+  outline: 2px solid var(--cinnabar);
+  outline-offset: 2px;
+}
+
+/* 账本数字：所有金额/计数通用 */
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- 卡片 ---------- */
+
+.el-card {
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 1px 3px rgba(27, 29, 34, 0.04) !important;
+}
+
+.el-card:hover {
+  box-shadow: 0 4px 12px rgba(27, 29, 34, 0.07) !important;
+}
+
+/* ---------- 表格 ---------- */
+
+.el-table {
+  --el-table-header-bg-color: #f7f8f9;
+  --el-table-header-text-color: var(--text-2);
+  --el-table-border-color: var(--line-soft);
+  border-radius: 6px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* ---------- 对话框 ---------- */
+
+.el-dialog {
+  border-radius: 10px;
+}
+
+.el-message-box {
+  border-radius: 8px;
+}
+
+/* ---------- 滚动条 ---------- */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c9ccd2;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8adb5;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- 页面切换 ---------- */
+
+.page-fade-enter-active {
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.page-fade-leave-active {
+  transition: opacity 0.12s ease;
+}
+
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.page-fade-leave-to {
+  opacity: 0;
+}
+
+/* 入场编排（hero 元素错峰上浮） */
+.rise {
+  animation: rise-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.rise.d1 {
+  animation-delay: 0.08s;
+}
+
+.rise.d2 {
+  animation-delay: 0.16s;
+}
+
+.rise.d3 {
+  animation-delay: 0.24s;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 尊重减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- 通用工具 ---------- */
+
+/* 工具栏：筛选在左、动作在右 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+/* 提示条（账房须知） */
+.hint-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #faf6ec;
+  border: 1px solid #efe5cc;
+  color: #7a6335;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 16px;
+}

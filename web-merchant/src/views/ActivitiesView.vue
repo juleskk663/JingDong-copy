@@ -1,7 +1,10 @@
 <template>
   <div>
     <el-card shadow="never">
-      <p class="hint">平台邀请后，为每件在售商品单独勾选可用优惠券并提交。审核通过后，用户只能用该商品勾选过的券抵扣。</p>
+      <div class="hint-bar">
+        <span>🎁</span>
+        <div>平台邀请后，为每件在售商品单独勾选可用优惠券并提交。审核通过后，用户只能用该商品勾选过的券抵扣。</div>
+      </div>
       <el-table v-loading="loading" :data="rows" border stripe>
         <el-table-column prop="activity.id" label="ID" width="70" />
         <el-table-column label="活动" min-width="180">
@@ -19,7 +22,16 @@
           <template #default="{ row }">
             <span v-if="!row.products?.length">尚未提交</span>
             <div v-for="p in row.products" :key="p.id" class="prod-line">
-              {{ p.title }}
+              <el-image
+                v-if="coverMap[p.id]"
+                :src="coverMap[p.id]"
+                :preview-src-list="[coverMap[p.id]]"
+                preview-teleported
+                fit="cover"
+                class="prod-thumb"
+              />
+              <div v-else class="prod-thumb prod-thumb-empty">无图</div>
+              <span class="prod-name">{{ p.title }}</span>
               <template v-if="row.activity?.theme === 'hot'">
                 <el-tag size="small" type="danger" class="mr">¥{{ p.seckill_price }}</el-tag>
                 <el-tag size="small" class="mr">库存{{ p.quota }}</el-tag>
@@ -75,6 +87,19 @@
               :model-value="isSelected(row.id)"
               @change="(v) => toggleProduct(row.id, v)"
             />
+          </template>
+        </el-table-column>
+        <el-table-column label="封面" width="76">
+          <template #default="{ row }">
+            <el-image
+              v-if="row.cover_url"
+              :src="fileUrl(row.cover_url)"
+              :preview-src-list="[fileUrl(row.cover_url)]"
+              preview-teleported
+              fit="cover"
+              class="prod-thumb"
+            />
+            <div v-else class="prod-thumb prod-thumb-empty">无图</div>
           </template>
         </el-table-column>
         <el-table-column prop="id" label="ID" width="70" />
@@ -138,9 +163,9 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { api } from '../api'
+import { api, fileUrl } from '../api'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -153,6 +178,16 @@ const couponMap = ref({})
 const seckillMap = ref({})
 const isHotEdit = ref(false)
 const editTitle = ref('报名参加活动')
+
+// 商品 id → 封面图映射：活动接口不含 cover_url，用本店商品表补齐
+const allProducts = ref([])
+const coverMap = computed(() => {
+  const map = {}
+  allProducts.value.forEach((p) => {
+    if (p.cover_url) map[p.id] = fileUrl(p.cover_url)
+  })
+  return map
+})
 
 const SLOT_NAMES = { morning: '上午场', noon: '中午场', evening: '晚上场' }
 function slotName(s) {
@@ -218,8 +253,12 @@ function setSeckillField(id, key, value) {
 async function load() {
   loading.value = true
   try {
-    const res = await api.activities()
+    const [res, productsRes] = await Promise.all([
+      api.activities(),
+      api.products({ page_size: 100 }), // 全部（含下架）：已报名商品可能已下架，也要能显示图
+    ])
     rows.value = res.data || []
+    allProducts.value = productsRes.data?.items || []
   } finally {
     loading.value = false
   }
@@ -345,7 +384,32 @@ onMounted(load)
   margin: 0 6px 6px 0;
 }
 .prod-line {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
   font-size: 13px;
+}
+.prod-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prod-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  display: block;
+  flex-shrink: 0;
+}
+.prod-thumb-empty {
+  background: #f5f7fa;
+  color: var(--text-3, #c0c4cc);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

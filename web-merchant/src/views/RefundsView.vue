@@ -1,7 +1,12 @@
 <template>
   <el-card shadow="never">
-    <el-alert class="tip" type="warning" :closable="false" show-icon
-      title="审核时效：48 小时未审核的退款将被系统自动同意；被催办的申请已置顶，请优先处理。" />
+    <div class="hint-bar">
+      <span>⏰</span>
+      <div>
+        审核时效：48 小时未审核的退款将被系统<strong>自动同意</strong>；被<strong>催办</strong>的申请已置顶，请优先处理。
+        确认收货后系统将<strong>自动回补本店库存</strong>。
+      </div>
+    </div>
 
     <el-tabs v-model="activeStatus" @tab-change="load(1)">
       <el-tab-pane label="全部" name="" />
@@ -18,7 +23,7 @@
       <el-table-column prop="order_id" label="订单号" width="90" />
       <el-table-column prop="buyer_nickname" label="买家" width="110" />
       <el-table-column label="订单金额" width="110">
-        <template #default="{ row }"><span class="amount">¥{{ row.order_amount }}</span></template>
+        <template #default="{ row }"><span class="amount num">¥{{ row.order_amount }}</span></template>
       </el-table-column>
       <el-table-column label="申请理由" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">
@@ -178,7 +183,7 @@ onMounted(() => load(1))
 
 <style scoped>
 .tip { margin-bottom: 12px; }
-.amount { color: #f56c6c; font-weight: 600; }
+.amount { color: var(--brand-red); font-weight: 700; } /* 退款以朱计 */
 .reject { color: #f56c6c; font-size: 12px; }
 .tracking { color: #409eff; font-size: 12px; }
 .muted { color: #c0c4cc; }
