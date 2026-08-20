@@ -55,16 +55,30 @@ def serialize_order(
     can_review_order = order.status in REVIEWABLE_STATUSES
     items = []
     has_unreviewed = False
+    merchant_id = None
+    merchant_name = ""
+    
     for i in order.items:
         reviewed = i.product_id in reviewed_map
         review_id = reviewed_map.get(i.product_id) or None
         if can_review_order and not reviewed:
             has_unreviewed = True
+        
+        # 获取商品信息（封面图、商家信息）
+        product_cover = ""
+        if i.product:
+            product_cover = i.product.cover_url or ""
+            if i.product.merchant:
+                merchant_id = i.product.merchant_id
+                merchant_name = i.product.merchant.shop_name or "商家店铺"
+        
         items.append(
             OrderItemOut(
                 id=i.id,
                 product_id=i.product_id,
                 product_title=i.product_title,
+                product_name=i.product_title,  # 兼容前端
+                product_cover=product_cover,
                 price=i.price,
                 quantity=i.quantity,
                 reviewed=reviewed,
@@ -73,20 +87,29 @@ def serialize_order(
             )
         )
     refund = _latest_refund(order)
+    
+    # 生成订单号（如果没有则用ID）
+    order_no = getattr(order, "order_no", None) or f"JD{order.created_at.strftime('%Y%m%d')}{str(order.id).zfill(6)}"
+    
     return OrderOut(
         id=order.id,
+        order_no=order_no,
         status=order.status,
         total_amount=order.total_amount,
         address=order.address,
+        address_info=order.address[:50] if order.address else "",  # 简化地址显示
         created_at=order.created_at,
         paid_at=order.paid_at,
         items=items,
         has_unreviewed=has_unreviewed,
+        is_reviewed=not has_unreviewed,  # 兼容前端
         refund_status=refund.status if refund else None,
         refund_id=refund.id if refund else None,
         user_coupon_id=getattr(order, "user_coupon_id", None),
         coupon_discount=getattr(order, "coupon_discount", 0) or 0,
         official_discount=getattr(order, "official_discount", 0) or 0,
+        merchant_id=merchant_id,
+        merchant_name=merchant_name,
     ).model_dump(mode="json")
 
 
@@ -201,7 +224,10 @@ def create_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.merchant),
+            selectinload(Order.refunds)
+        )
         .filter(Order.id == order.id)
         .first()
     )
@@ -218,7 +244,10 @@ def list_orders(
 ):
     q = (
         db.query(Order)
-        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.merchant),
+            selectinload(Order.refunds)
+        )
         .filter(Order.user_id == user.id)
     )
     if status == "unreviewed":
@@ -264,7 +293,10 @@ def get_order(
 ):
     order = (
         db.query(Order)
-        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.merchant),
+            selectinload(Order.refunds)
+        )
         .filter(Order.id == order_id, Order.user_id == user.id)
         .first()
     )
@@ -293,7 +325,10 @@ def pay_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.merchant),
+            selectinload(Order.refunds)
+        )
         .filter(Order.id == order_id)
         .first()
     )
@@ -316,7 +351,10 @@ def confirm_order(
     db.commit()
     order = (
         db.query(Order)
-        .options(joinedload(Order.items), selectinload(Order.refunds))
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.merchant),
+            selectinload(Order.refunds)
+        )
         .filter(Order.id == order_id)
         .first()
     )

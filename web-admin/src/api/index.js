@@ -6,6 +6,13 @@ const api = axios.create({
   timeout: 10000,
 })
 
+// 图片 URL 处理：外链直接返回，后端相对路径拼接
+export function fileUrl(u) {
+  if (!u) return ''
+  if (/^https?:\/\//i.test(u)) return u
+  return u.startsWith('/') ? u : `/uploads/${u}`
+}
+
 // 请求拦截器：添加 token
 api.interceptors.request.use(
   (config) => {
@@ -87,5 +94,8 @@ export const reviewActivityEnrollment = (activityId, enrollmentId, data) =>
 export const getCsSessions = (params) => api.get('/admin/cs/sessions', { params })
 export const getCsSession = (id) => api.get(`/admin/cs/sessions/${id}`)
 export const replyCsSession = (id, data) => api.post(`/admin/cs/sessions/${id}/messages`, data)
+
+// ========== 操作日志 ==========
+export const getAdminLogs = (params) => api.get('/admin/logs', { params })
 
 export default api

@@ -1,15 +1,17 @@
 """管理员接口（客服/业务管理员/技术管理员）"""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, or_, desc
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime, timedelta
+import json
 
 from app.database import get_db
 from app.deps import ok, fail, require_role
-from app.models import User, Merchant, Order, Refund, Product, CsSession
+from app.models import User, Merchant, Order, Refund, Product, CsSession, AdminLog
 from app.services import cs as cs_svc
 from app.services.realtime import push_cs
+from app.services.admin_log import log_admin_action
 from app import schemas
 
 router = APIRouter(prefix="/admin", tags=["管理员"])
@@ -171,19 +173,40 @@ def get_refund_detail(
     _: User = Depends(require_role("cs", "biz_admin", "tech_admin")),
     db: Session = Depends(get_db),
 ):
-    """退款详情"""
+    """退款详情（含订单商品信息）"""
     refund = db.get(Refund, refund_id)
     if not refund:
         raise HTTPException(status_code=404, detail=fail(404, "退款单不存在"))
+    
+    # 获取订单商品列表
+    order_items = []
+    if refund.order:
+        for item in refund.order.items:
+            product = db.get(Product, item.product_id) if item.product_id else None
+            order_items.append({
+                "id": item.id,
+                "product_id": item.product_id,
+                "product_title": item.product_title,
+                "price": float(item.price),
+                "quantity": item.quantity,
+                "cover_url": product.cover_url if product else "",
+            })
     
     return ok({
         "id": refund.id,
         "order_id": refund.order_id,
         "reason": refund.reason,
-        "amount": float(refund.order.total_amount) if refund.order else 0.0,  # 从订单获取金额
+        "amount": float(refund.order.total_amount) if refund.order else 0.0,
         "status": refund.status,
         "reject_reason": refund.reject_reason,
+        "return_tracking": refund.return_tracking,
+        "arbitrate_note": refund.arbitrate_note,
         "created_at": refund.created_at.strftime("%Y-%m-%d %H:%M:%S") if refund.created_at else None,
+        "order_items": order_items,
+        "user": {
+            "id": refund.order.user.id,
+            "username": refund.order.user.username,
+        } if refund.order and refund.order.user else None,
     })
 
 
@@ -191,6 +214,7 @@ def get_refund_detail(
 def arbitrate_refund(
     refund_id: int,
     data: schemas.RefundArbitrateRequest,
+    request: Request,
     admin: User = Depends(require_role("cs", "biz_admin", "tech_admin")),
     db: Session = Depends(get_db),
 ):
@@ -210,6 +234,7 @@ def arbitrate_refund(
         raise HTTPException(status_code=400, detail=fail(400, "仲裁说明不能为空"))
     
     # 仲裁决定
+    old_status = refund.status
     if data.decision == "approve":
         # 同意用户，退款通过
         refund.status = "approved"
@@ -223,6 +248,23 @@ def arbitrate_refund(
     
     refund.arbitrated_at = datetime.now()
     refund.arbitrated_by = admin.id
+    
+    # 记录操作日志
+    log_admin_action(
+        db=db,
+        admin=admin,
+        action="refund_arbitrate",
+        target_type="refund",
+        target_id=refund_id,
+        detail=json.dumps({
+            "decision": data.decision,
+            "note": data.note,
+            "old_status": old_status,
+            "new_status": refund.status,
+            "order_id": refund.order_id,
+        }, ensure_ascii=False),
+        request=request,
+    )
     
     db.commit()
     db.refresh(refund)
@@ -375,3 +417,47 @@ def admin_cs_reply(
     db.refresh(session)
     push_cs(session)
     return ok(cs_svc.serialize_session(db, session, include_messages=True, mark_read="cs"))
+
+
+# ========== 操作日志 ==========
+@router.get("/logs")
+def get_admin_logs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    action: Optional[str] = None,
+    admin_username: Optional[str] = None,
+    _: User = Depends(require_role("biz_admin", "tech_admin")),  # 仅高级管理员可查看
+    db: Session = Depends(get_db),
+):
+    """管理员操作日志列表"""
+    query = db.query(AdminLog)
+    
+    if action:
+        query = query.filter(AdminLog.action == action)
+    
+    if admin_username:
+        query = query.filter(AdminLog.admin_username.contains(admin_username))
+    
+    query = query.order_by(desc(AdminLog.created_at))
+    
+    total = query.count()
+    logs = query.offset((page - 1) * page_size).limit(page_size).all()
+    
+    return ok({
+        "items": [
+            {
+                "id": log.id,
+                "admin_username": log.admin_username,
+                "action": log.action,
+                "target_type": log.target_type,
+                "target_id": log.target_id,
+                "detail": log.detail,
+                "ip": log.ip,
+                "created_at": log.created_at.strftime("%Y-%m-%d %H:%M:%S") if log.created_at else None,
+            }
+            for log in logs
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    })

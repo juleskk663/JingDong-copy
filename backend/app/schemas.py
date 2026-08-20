@@ -202,6 +202,8 @@ class OrderItemOut(BaseModel):
     id: int
     product_id: int
     product_title: str
+    product_name: str = ""  # 商品名称（兼容前端）
+    product_cover: str = ""  # 商品封面图
     price: Decimal
     quantity: int
     reviewed: bool = False
@@ -211,18 +213,23 @@ class OrderItemOut(BaseModel):
 
 class OrderOut(BaseModel):
     id: int
+    order_no: str = ""  # 订单号
     status: str
     total_amount: Decimal
     address: str
+    address_info: str = ""  # 格式化的地址信息
     created_at: datetime
     paid_at: Optional[datetime] = None
     items: list[OrderItemOut] = []
     has_unreviewed: bool = False
+    is_reviewed: bool = False  # 是否已评价（兼容前端）
     refund_status: Optional[str] = None
     refund_id: Optional[int] = None
     user_coupon_id: Optional[int] = None
     coupon_discount: Decimal = Decimal("0")
     official_discount: Decimal = Decimal("0")
+    merchant_id: Optional[int] = None  # 商家ID
+    merchant_name: str = ""  # 商家名称
 
 
 class RefundCreateIn(BaseModel):
@@ -342,6 +349,8 @@ class ReviewAppendIn(BaseModel):
 
 class ChatMessageIn(BaseModel):
     content: str = Field(min_length=1, max_length=1000)
+    message_type: str = "text"  # text / order_card
+    extra_data: str = ""  # JSON 字符串
 
 
 class ReviewCommentOut(BaseModel):

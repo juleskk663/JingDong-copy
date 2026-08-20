@@ -14,6 +14,8 @@ router = APIRouter(prefix="/cs", tags=["客服"])
 
 class CsMessageIn(BaseModel):
     content: str = Field(min_length=1, max_length=1000)
+    message_type: str = "text"  # text / order_card
+    extra_data: str = ""  # JSON 字符串
 
 
 def _owned_session(db: Session, user: User, session_id: int) -> CsSession:
@@ -123,7 +125,14 @@ def send_message(
     content = body.content.strip()
     if not content:
         raise HTTPException(status_code=400, detail=fail(400, "请输入内容"))
-    cs_svc.add_message(db, session, "user", content, sender_id=user.id)
+    
+    # 发送用户消息（支持订单卡片）
+    cs_svc.add_message(
+        db, session, "user", content,
+        sender_id=user.id,
+        message_type=body.message_type,
+        extra_data=body.extra_data
+    )
 
     if cs_svc.wants_human(content):
         if session.status == "human":

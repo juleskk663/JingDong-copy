@@ -48,8 +48,11 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="申请时间" width="180" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
+            <el-button type="primary" size="small" link @click="viewDetail(row)">
+              查看详情
+            </el-button>
             <div v-if="row.status === 'arbitrating' || row.status === 'rejected'">
               <el-button type="success" size="small" @click="handleArbitrate(row, 'approve')">
                 同意用户
@@ -99,13 +102,87 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 退款详情对话框 -->
+    <el-dialog v-model="detailVisible" title="退款详情" width="700px">
+      <el-descriptions :column="2" border v-if="refundDetail">
+        <el-descriptions-item label="退款ID">{{ refundDetail.id }}</el-descriptions-item>
+        <el-descriptions-item label="订单ID">{{ refundDetail.order_id }}</el-descriptions-item>
+        <el-descriptions-item label="用户">
+          {{ refundDetail.user?.username || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="getStatusTagType(refundDetail.status)">
+            {{ getStatusText(refundDetail.status) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="退款金额" :span="2">
+          <span style="font-size: 18px; color: #e74c3c; font-weight: bold">
+            ¥{{ refundDetail.amount }}
+          </span>
+        </el-descriptions-item>
+        <el-descriptions-item label="申请原因" :span="2">
+          {{ refundDetail.reason || '-' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="商家拒绝理由" :span="2" v-if="refundDetail.reject_reason">
+          <span style="color: #e74c3c">{{ refundDetail.reject_reason }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="寄回单号" :span="2" v-if="refundDetail.return_tracking">
+          {{ refundDetail.return_tracking }}
+        </el-descriptions-item>
+        <el-descriptions-item label="仲裁说明" :span="2" v-if="refundDetail.arbitrate_note">
+          <span style="color: #27ae60">{{ refundDetail.arbitrate_note }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="申请时间" :span="2">
+          {{ refundDetail.created_at }}
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <!-- 订单商品列表 -->
+      <div style="margin-top: 20px" v-if="refundDetail?.order_items?.length">
+        <h4>订单商品</h4>
+        <el-table :data="refundDetail.order_items" border style="width: 100%">
+          <el-table-column label="商品" min-width="200">
+            <template #default="{ row }">
+              <div style="display: flex; align-items: center; gap: 10px">
+                <el-image
+                  v-if="row.cover_url"
+                  :src="fileUrl(row.cover_url)"
+                  fit="cover"
+                  style="width: 60px; height: 60px; border-radius: 4px"
+                />
+                <div style="flex: 1">
+                  <div>{{ row.product_title }}</div>
+                  <div style="font-size: 12px; color: #999">ID: {{ row.product_id }}</div>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="price" label="单价" width="100">
+            <template #default="{ row }">¥{{ row.price }}</template>
+          </el-table-column>
+          <el-table-column prop="quantity" label="数量" width="80" />
+          <el-table-column label="小计" width="100">
+            <template #default="{ row }">
+              <span style="color: #e74c3c; font-weight: bold">
+                ¥{{ (row.price * row.quantity).toFixed(2) }}
+              </span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getRefundList, arbitrateRefund } from '../api'
+import { getRefundList, getRefundDetail, arbitrateRefund, fileUrl } from '../api'
 
 const loading = ref(false)
 const refunds = ref([])
@@ -122,6 +199,9 @@ const form = ref({
   decision: '',
   note: '',
 })
+
+const detailVisible = ref(false)
+const refundDetail = ref(null)
 
 const statusMap = {
   pending: '待审核',
@@ -188,6 +268,16 @@ const handleArbitrate = (row, decision) => {
   }
   dialogTitle.value = decision === 'approve' ? '同意用户退款' : '支持商家拒绝'
   dialogVisible.value = true
+}
+
+const viewDetail = async (row) => {
+  try {
+    const res = await getRefundDetail(row.id)
+    refundDetail.value = res.data
+    detailVisible.value = true
+  } catch (error) {
+    console.error('加载退款详情失败:', error)
+  }
 }
 
 const confirmArbitrate = async () => {

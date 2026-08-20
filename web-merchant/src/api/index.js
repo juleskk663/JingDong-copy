@@ -79,6 +79,13 @@ export const api = {
   chatDetail: (id) => request.get(`/merchant/chats/${id}`),
   chatReply: (id, body) => request.post(`/merchant/chats/${id}/messages`, body),
 
+  // 官方客服（商家也可以联系平台客服咨询问题）
+  csSession: () => request.get('/cs/session'),
+  csStart: () => request.post('/cs/session'),
+  csDetail: (id) => request.get(`/cs/sessions/${id}`),
+  csSend: (id, body) => request.post(`/cs/sessions/${id}/messages`, body),
+  csClose: (id) => request.post(`/cs/sessions/${id}/close`),
+
   activities: () => request.get('/merchant/activities'),
   activityDetail: (id) => request.get(`/merchant/activities/${id}`),
   enrollActivity: (id, body) => request.put(`/merchant/activities/${id}/enroll`, body),

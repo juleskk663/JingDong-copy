@@ -228,7 +228,12 @@ def send_merchant_chat(
     session = _owned_chat(db, user, session_id)
     session.hidden_by_user = 0
     merchant_user_id = session.merchant.user_id if session.merchant else None
-    chat_svc.add_message(db, session, "user", body.content.strip(), sender_id=user.id)
+    chat_svc.add_message(
+        db, session, "user", body.content.strip(),
+        sender_id=user.id,
+        message_type=body.message_type,
+        extra_data=body.extra_data
+    )
     chat_svc.maybe_auto_reply(db, session, body.content.strip())
     db.commit()
     db.refresh(session)
