@@ -166,3 +166,9 @@ def ensure_schema():
             with engine.begin() as conn:
                 for sql in ealters:
                     conn.execute(text(sql))
+
+    # 管理员操作日志表（如果不存在则创建）
+    if "admin_logs" not in tables:
+        # 表不存在，通过 create_all 创建
+        from app.models import AdminLog
+        Base.metadata.create_all(bind=engine, tables=[AdminLog.__table__])

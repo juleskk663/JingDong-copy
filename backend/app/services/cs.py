@@ -113,18 +113,26 @@ def add_message(
     sender_role: str,
     content: str,
     sender_id: int | None = None,
+    message_type: str = "text",
+    extra_data: str = "",
 ) -> CsMessage:
     msg = CsMessage(
         session_id=session.id,
         sender_role=sender_role,
         sender_id=sender_id,
         content=content,
+        message_type=message_type,
+        extra_data=extra_data,
         created_at=_now(),
     )
     db.add(msg)
     db.flush()
     session.last_message_at = msg.created_at
-    session.last_preview = (content or "")[:200]
+    # 订单卡片显示为 [订单消息]
+    if message_type == "order_card":
+        session.last_preview = "[订单咨询]"
+    else:
+        session.last_preview = (content or "")[:200]
     session.last_sender_role = sender_role
     if sender_role == "user":
         if session.status == "human":
@@ -191,6 +199,8 @@ def serialize_message(m: CsMessage) -> dict:
         "sender_role": m.sender_role,
         "sender_id": m.sender_id,
         "content": m.content,
+        "message_type": getattr(m, "message_type", "text"),
+        "extra_data": getattr(m, "extra_data", ""),
         "created_at": _dt(m.created_at),
     }
 

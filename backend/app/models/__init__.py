@@ -221,6 +221,8 @@ class CsMessage(Base):
     sender_role: Mapped[str] = mapped_column(String(20))  # user / bot / cs / system
     sender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content: Mapped[str] = mapped_column(Text, default="")
+    message_type: Mapped[str] = mapped_column(String(20), default="text")  # text / order_card
+    extra_data: Mapped[str] = mapped_column(Text, default="")  # JSON 数据（订单信息等）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     session: Mapped["CsSession"] = relationship(back_populates="messages")
@@ -260,6 +262,8 @@ class MerchantMessage(Base):
     sender_role: Mapped[str] = mapped_column(String(20))  # user / merchant / bot
     sender_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content: Mapped[str] = mapped_column(Text, default="")
+    message_type: Mapped[str] = mapped_column(String(20), default="text")  # text / order_card
+    extra_data: Mapped[str] = mapped_column(Text, default="")  # JSON 数据
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     session: Mapped["MerchantSession"] = relationship(back_populates="messages")
@@ -542,5 +546,23 @@ class ActivityNotify(Base):
     is_read: Mapped[int] = mapped_column(Integer, default=0)
     hidden: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AdminLog(Base):
+    """管理员操作日志：记录关键操作便于追溯。"""
+
+    __tablename__ = "admin_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    admin_username: Mapped[str] = mapped_column(String(50), default="")
+    action: Mapped[str] = mapped_column(String(50), index=True)  # 操作类型：refund_arbitrate / user_ban / merchant_suspend 等
+    target_type: Mapped[str] = mapped_column(String(30), default="")  # 目标类型：refund / user / merchant / order
+    target_id: Mapped[int] = mapped_column(Integer, default=0)  # 目标 ID
+    detail: Mapped[str] = mapped_column(Text, default="")  # 操作详情（JSON 或纯文本）
+    ip: Mapped[str] = mapped_column(String(50), default="")  # IP 地址
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+    admin: Mapped["User"] = relationship()
 
 
