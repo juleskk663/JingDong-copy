@@ -3,7 +3,7 @@
 仓库：[JingDong-copy](https://github.com/juleskk663/JingDong-copy)
 
 三工程电商系统：`backend`（FastAPI）+ `app-user`（uni-app）+ `web-admin`（待建）。  
-详见 [`初步计划.md`](./初步计划.md)。
+详见 [`初步计划.md`](./初步计划.md)。最新代码分支详见develop
 
 ---
 
